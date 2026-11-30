@@ -39,6 +39,7 @@ from opendbc.car.lateral import apply_driver_steer_torque_limits, apply_std_stee
 ButtonType = car.CarState.ButtonEvent.Type
 
 _TIGGO_PLATFORMS = (CAR.CHERY_TIGGO_8_PRO_2025, CAR.CHERY_TIGGO_8_PRO_2022_2024)
+_JETOUR_T1_PHEV = CAR.CHERY_JETOUR_T1_IDM_PHEV
 
 
 class CarController(CarControllerBase):
@@ -213,7 +214,8 @@ class CarController(CarControllerBase):
     # Omoda never uses the Jaecoo RES/SET standstill alternation — only pcmDisable recovery above.
     # iCaur has no PCM_BUTTONS (0x360) on the bus — do not inject Jaecoo button frames.
     # Tiggo 8 (2025 + 2022-24): no stop-and-go button or pedal injection.
-    if omoda or self.CP.carFingerprint == CAR.CHERY_ICAUR_03:
+    # Jetour 0x360 is event-driven; don't send resume buttons before its TX path is verified.
+    if omoda or self.CP.carFingerprint in (CAR.CHERY_ICAUR_03, _JETOUR_T1_PHEV):
       return
     if self.CP.carFingerprint in (CAR.CHERY_TIGGO_8_PRO_2022_2024, CAR.CHERY_TIGGO_8_PRO_2025):
       return
@@ -244,7 +246,8 @@ class CarController(CarControllerBase):
     return (
       (fp == CAR.CHERY_OMODA_5 and OMODA_DISABLE_TORQUE_SPOOF) or
       (fp in _TIGGO_PLATFORMS and TIGGO_DISABLE_TORQUE_SPOOF) or
-      (fp == CAR.CHERY_ICAUR_03 and ICAUR_DISABLE_TORQUE_SPOOF)
+      (fp == CAR.CHERY_ICAUR_03 and ICAUR_DISABLE_TORQUE_SPOOF) or
+      fp == _JETOUR_T1_PHEV
     )
 
   def _cam_torque_spoof_active(self, CS) -> bool:
@@ -326,7 +329,8 @@ class CarController(CarControllerBase):
     if self.frame % HUD_STEP == 0 and not (
         (self.CP.carFingerprint == CAR.CHERY_OMODA_5 and OMODA_DISABLE_HUD_OVERRIDE) or
         (self.CP.carFingerprint == CAR.CHERY_ICAUR_03 and ICAUR_DISABLE_HUD_OVERRIDE) or
-        (self.CP.carFingerprint in _TIGGO_PLATFORMS and TIGGO_DISABLE_HUD_OVERRIDE)
+        (self.CP.carFingerprint in _TIGGO_PLATFORMS and TIGGO_DISABLE_HUD_OVERRIDE) or
+        self.CP.carFingerprint == _JETOUR_T1_PHEV
     ):
       can_sends.append(cherycan.create_hud_override(self.packer, CS.cam_hud, self.hud_counter))
       self.hud_counter = (self.hud_counter + 1) % 16

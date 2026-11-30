@@ -14,6 +14,7 @@ from opendbc.car.chery.values import (
   TIGGO_DISABLE_TORQUE_SPOOF,
   TIGGO_DISABLE_HUD_OVERRIDE,
   TIGGO_DISABLE_STOP_AND_GO,
+  CHERY_JETOUR_SAFETY_PARAM,
   CHERY_NATIVE_HUD_FWD_PARAM,
   CHERY_TIGGO22_SAFETY_PARAM,
   Tiggo22SteerLimits,
@@ -42,7 +43,16 @@ class CarInterface(CarInterfaceBase):
     ret.openpilotLongitudinalControl = False
     ret.radarUnavailable = True
     ret.enableBsm = True
-    if candidate == CAR.CHERY_OMODA_5:
+    if candidate == CAR.CHERY_JETOUR_T1_IDM_PHEV:
+      # GPS fit: 974 samples at >=8 m/s yielded 0.891; Jetour kph signals differ from iCaur raw counts.
+      ret.wheelSpeedFactor = 0.891
+      # Preserve native HUD/EPS forwarding; Jetour-specific spoof and PCM-button TX are unvalidated.
+      ret.safetyConfigs[0].safetyParam |= (
+        CHERY_JETOUR_SAFETY_PARAM | CHERY_OMODA_NO_TORQUE_SPOOF_PARAM | CHERY_NATIVE_HUD_FWD_PARAM
+      )
+      ret.autoResumeSng = False
+      ret.enableBsm = False
+    elif candidate == CAR.CHERY_OMODA_5:
       ret.safetyConfigs[0].safetyParam = CHERY_OMODA_SAFETY_PARAM
       if OMODA_DISABLE_TORQUE_SPOOF:
         ret.safetyConfigs[0].safetyParam |= CHERY_OMODA_NO_TORQUE_SPOOF_PARAM

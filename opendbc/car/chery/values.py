@@ -135,6 +135,7 @@ TIGGO_DISABLE_HUD_OVERRIDE = True
 TIGGO_DISABLE_STOP_AND_GO = True
 CHERY_NATIVE_HUD_FWD_PARAM = 8
 CHERY_TIGGO22_SAFETY_PARAM = 16
+CHERY_JETOUR_SAFETY_PARAM = 32
 # Tiggo 8 Pro 2022-24: 0x220 STEER_CMD is EPS torque. High from stock cam max (11-bit).
 class Tiggo22SteerLimits:
   STEER_MAX = 134
@@ -207,6 +208,9 @@ class Footnote(Enum):
     "Support: under validation on chery_general_pt.dbc (Jaecoo J7 PHEV).",
     Column.LONGITUDINAL,
   )
+  JETOUR_T1_IDM_PHEV_NOTE = CarFootnote(
+    "Initial rlog-backed port; steering and control messages need validation.", Column.LONGITUDINAL,
+  )
   J7_PETROL_NOTE = CarFootnote(
     "Support: under validation on chery_general_pt.dbc (Jaecoo J7 petrol). Gear and brake use the Omoda messages.",
     Column.LONGITUDINAL,
@@ -229,6 +233,25 @@ class CAR(Platforms):
       max_steering_angle="TBD",
     )],
     CarSpecs(mass=1980.0, wheelbase=2.67, steerRatio=16.0),
+    dbc_dict("chery_general_pt", None),
+  )
+  CHERY_JETOUR_T1_IDM_PHEV = PlatformConfig(
+    [CarDocs(
+      "Jetour T1 i-DM PHEV 2025-26", "ALL",
+      car_parts=CUSTOM_CAR_PARTS(),
+      footnotes=[Footnote.JETOUR_T1_IDM_PHEV_NOTE],
+      variant="i-DM PHEV",
+      kommu_supported=True,
+      acc_low_speed=False,
+      acc_speed_range="TBD",
+      acc_stop_and_go=False,
+      lkc_torque="TBD",
+      lkc_speed_range="TBD",
+      max_steering_angle="TBD",
+    )],
+    # Published Jetour T1 i-DM spec: 2,000 kg kerb weight and 2.80 m wheelbase.
+    # Steer ratio follows iCaur (16.0) as a provisional baseline pending vehicle-specific calibration.
+    CarSpecs(mass=2000.0, wheelbase=2.80, steerRatio=16.0),
     dbc_dict("chery_general_pt", None),
   )
   CHERY_JAECOO_J7_PETROL = PlatformConfig(

@@ -18,6 +18,7 @@
 #define CHERY_ICAUR_SAFETY_PARAM          4U
 #define CHERY_NATIVE_HUD_FWD_PARAM        8U
 #define CHERY_TIGGO22_SAFETY_PARAM       16U  // HUD on bus 1 (2022-24), 0x220 LKAS on bus 2
+#define CHERY_JETOUR_SAFETY_PARAM        32U
 // PT-side messages that carry driver-torque / steering-input info. We block them
 // from forwarding to the camera bus *while controls_allowed* (cruise engaged) and
 // feed the camera our own spoofed copies instead, so the hands-on-wheel detector
@@ -129,6 +130,9 @@ static safety_config chery_init(uint16_t param) {
     {CHERY_PCM_BUTTONS, 0, 6, .check_relay = false},
     {CHERY_PCM_BUTTONS, 2, 6, .check_relay = false},  // camera leg (panda doesn't forward our TX 0->2)
   };
+  static const CanMsg CHERY_JETOUR_TX_MSGS[] = {
+    {CHERY_LANE_KEEP, 0, 8, .check_relay = false},
+  };
   controls_allowed = false;
   chery_omoda_safety = (param & CHERY_OMODA_SAFETY_PARAM) != 0U;
   chery_omoda_no_torque_spoof = (param & CHERY_OMODA_NO_TORQUE_SPOOF_PARAM) != 0U;
@@ -138,6 +142,9 @@ static safety_config chery_init(uint16_t param) {
   chery_tiggo22_acc_latched = false;
   chery_tiggo22_set_speed = 0U;
   chery_tiggo22_distance_bar = 3U;
+  if ((param & CHERY_JETOUR_SAFETY_PARAM) != 0U) {
+    return BUILD_SAFETY_CFG(chery_rx_checks_j7, CHERY_JETOUR_TX_MSGS);
+  }
   if (chery_omoda_safety) {
     return BUILD_SAFETY_CFG(chery_rx_checks_omoda, CHERY_TX_MSGS);
   }

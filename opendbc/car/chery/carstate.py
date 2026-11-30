@@ -266,7 +266,10 @@ class CarState(CarStateBase):
       msgs = J7_PETROL_PT_PARSER_MSGS
     else:
       msgs = PT_PARSER_MSGS
-    return CANParser(DBC[CP.carFingerprint]["pt"], msgs, CANBUS.main_bus)
+    parser = CANParser(DBC[CP.carFingerprint]["pt"], msgs, CANBUS.main_bus)
+    if CP.carFingerprint == CAR.CHERY_JETOUR_T1_IDM_PHEV:
+      parser.message_states[0x360].ignore_alive = True
+    return parser
 
   @staticmethod
   def get_cam_can_parser(CP):
