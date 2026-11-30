@@ -43,11 +43,11 @@ class CarInterface(CarInterfaceBase):
     ret.lateralTuning.pid.kf = 0.00015
     ret.wheelSpeedFactor = 0.66
     ret.startingState = True
-    ret.startAccel = 3.0
+    ret.startAccel = 1.0
     ret.minEnableSpeed = -1
     ret.enableBsm = True
-    ret.stoppingDecelRate = 0.2
-    ret.longitudinalActuatorDelay = 0.3
+    ret.stoppingDecelRate = 0.06
+    ret.longitudinalActuatorDelay = 0.35
 
     if candidate in PLATFORM_MPC_LKA:
       ret.steerControlType = car.CarParams.SteerControlType.torque
@@ -67,9 +67,9 @@ class CarInterface(CarInterfaceBase):
         ret.safetyConfigs[0].safetyParam = 1
       elif candidate in (CAR.BYD_M6, CAR.BYD_SEAL6):
         ret.safetyConfigs[0].safetyParam = 3
+        ret.wheelSpeedFactor = 0.66
       if candidate == CAR.BYD_SEAL6:
         ret.pcmCruise = True
-        ret.wheelSpeedFactor = 0.6336
         ret.enableBsm = False
     elif candidate in (CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SHARK):
       ret.steerControlType = car.CarParams.SteerControlType.angle

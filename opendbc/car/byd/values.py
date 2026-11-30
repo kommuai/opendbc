@@ -161,7 +161,7 @@ class CAR(Platforms):
       kommu_supported=True,
       **BYD_SUPPORT_COMMON_FIELDS,
     )],
-    CarSpecs(mass=1665.0, wheelbase=2.79, steerRatio=16.0),
+    CarSpecs(mass=1665.0, wheelbase=2.79, steerRatio=17.0),
     dbc_dict=dbc_dict("byd_general_pt", "byd_radar_seal6_fd"),
   )
   BYD_SHARK = CamLkaPlatformConfig(
@@ -210,7 +210,7 @@ ACCEL_MULT = defaultdict(
     CAR.BYD_M6: 26,
     CAR.BYD_SEAL: 1,
     CAR.BYD_SEALION7: 1,
-    CAR.BYD_SEAL6: 26,
+    CAR.BYD_SEAL6: 23,
     CAR.BYD_SHARK: 1,
   },
 )

@@ -93,6 +93,19 @@ BO_ 307 STALKS: 8 XXX
  SG_ HEADLIGHT : 2|1@1+ (1,0) [0|1] "" XXX
  SG_ HIGH_BEAM : 3|1@1+ (1,0) [0|1] "" XXX
  SG_ AUTO_HEADLIGHT : 40|1@0+ (1,0) [0|1] "" XXX
+ SG_ COUNTER : 51|4@0+ (1,0) [0|15] "" XXX
+ SG_ CHECKSUM : 63|8@0+ (1,0) [0|255] "" XXX
+CM_ BO_ 307 "Observed at approximately 20 Hz. COUNTER is the low nibble of byte 6; CHECKSUM is byte 7 and matches the BYD nibble-sum checksum.";
+
+BO_ 906 BLINKER_STATUS: 8 XXX
+ SG_ RIGHT_BLINKER : 38|1@0+ (1,0) [0|1] "" XXX
+ SG_ LEFT_BLINKER : 37|1@0+ (1,0) [0|1] "" XXX
+ SG_ HAZARD_LIGHTS_ACTIVE : 39|1@0+ (1,0) [0|1] "" XXX
+ SG_ CHECKSUM : 63|8@0+ (1,0) [0|255] "" XXX
+CM_ BO_ 906 "Observed at approximately 1 Hz. Across the captured physical hazard transition, data[4] changed 0x16 to 0x96 (DBC bit 39 changed 0 to 1) and data[7] changed 0x15 to 0x95 as checksum. HAZARD_LIGHTS_ACTIVE is inferred from this single transition; LEFT_BLINKER and RIGHT_BLINKER were unchanged and remain unvalidated.";
+CM_ SG_ 906 LEFT_BLINKER "Position retained from exploratory decode; not validated by the captured hazard transition.";
+CM_ SG_ 906 RIGHT_BLINKER "Position retained from exploratory decode; not validated by the captured hazard transition.";
+CM_ SG_ 906 HAZARD_LIGHTS_ACTIVE "Candidate hazard-state bit inferred from one physical hazard transition; this is a status signal, not a command.";
 
 BO_ 482 STEERING_MODULE_ADAS: 8 XXX
  SG_ STEER_ANGLE : 24|16@1- (0.1,0) [0|255] "" XXX
