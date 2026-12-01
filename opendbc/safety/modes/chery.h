@@ -132,6 +132,9 @@ static safety_config chery_init(uint16_t param) {
   };
   static const CanMsg CHERY_JETOUR_TX_MSGS[] = {
     {CHERY_LANE_KEEP, 0, 8, .check_relay = false},
+    {CHERY_LKAS_INFO, 0, 8, .check_relay = false},
+    {CHERY_LKAS_INFO, 2, 8, .check_relay = false},
+    {CHERY_EPS, 2, 8, .check_relay = false},
   };
   controls_allowed = false;
   chery_omoda_safety = (param & CHERY_OMODA_SAFETY_PARAM) != 0U;

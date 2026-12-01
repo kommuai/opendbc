@@ -246,8 +246,7 @@ class CarController(CarControllerBase):
     return (
       (fp == CAR.CHERY_OMODA_5 and OMODA_DISABLE_TORQUE_SPOOF) or
       (fp in _TIGGO_PLATFORMS and TIGGO_DISABLE_TORQUE_SPOOF) or
-      (fp == CAR.CHERY_ICAUR_03 and ICAUR_DISABLE_TORQUE_SPOOF) or
-      fp == _JETOUR_T1_PHEV
+      (fp == CAR.CHERY_ICAUR_03 and ICAUR_DISABLE_TORQUE_SPOOF)
     )
 
   def _cam_torque_spoof_active(self, CS) -> bool:

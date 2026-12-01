@@ -46,9 +46,9 @@ class CarInterface(CarInterfaceBase):
     if candidate == CAR.CHERY_JETOUR_T1_IDM_PHEV:
       # GPS fit: 974 samples at >=8 m/s yielded 0.891; Jetour kph signals differ from iCaur raw counts.
       ret.wheelSpeedFactor = 0.891
-      # Preserve native HUD/EPS forwarding; Jetour-specific spoof and PCM-button TX are unvalidated.
+      # Keep the native HUD. Use the common Chery camera torque-spoof path; PCM-button TX remains disabled.
       ret.safetyConfigs[0].safetyParam |= (
-        CHERY_JETOUR_SAFETY_PARAM | CHERY_OMODA_NO_TORQUE_SPOOF_PARAM | CHERY_NATIVE_HUD_FWD_PARAM
+        CHERY_JETOUR_SAFETY_PARAM | CHERY_NATIVE_HUD_FWD_PARAM
       )
       ret.autoResumeSng = False
       ret.enableBsm = False
