@@ -188,7 +188,11 @@ def create_lkas_info_torque_spoof(packer, lkas_enable, spoof_active,
     "LKAS_ENABLE": int(lkas_enable),
     "STEER_RELATED": float(steer_related),
   }
-  msgs = [packer.make_can_msg("LKAS_INFO", CANBUS.main_bus, signals)]
+  msg = packer.make_can_msg("LKAS_INFO", CANBUS.main_bus, signals)
+  msgs = [msg]
   if inject_on_cam:
-    msgs.append(packer.make_can_msg("LKAS_INFO", CANBUS.cam_bus, signals))
+    # This is one logical frame mirrored to a second bus. Pack it only once so
+    # both copies share the same rolling counter and checksum.
+    addr, dat, _ = msg
+    msgs.append((addr, dat, CANBUS.cam_bus))
   return msgs
