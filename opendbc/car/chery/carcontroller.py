@@ -253,10 +253,14 @@ class CarController(CarControllerBase):
     """Feed bus-2 torque spoofs while parked or while cruise is on.
 
     Pre-arms the camera path at standstill so you can engage ACC/LKAS in the
-    driveway and see HOW / LKAS-fault on the meter without another drive.
+    driveway and see HOW / LKAS-fault on the meter without another drive. For Jetour,
+    also match panda's wider front-wheel stop predicate so EPS is never blocked without
+    a replacement while rolling below 1 km/h.
     """
     if self._torque_spoof_disabled():
       return False
+    if self.CP.carFingerprint == _JETOUR_T1_PHEV:
+      return CS.jetour_panda_stopped or CS.out.cruiseState.enabled
     return CS.out.standstill or CS.out.cruiseState.enabled
 
   def _update_tiggo22(self, CC, CS, steer_req, can_sends) -> None:

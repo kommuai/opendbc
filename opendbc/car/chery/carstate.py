@@ -45,6 +45,14 @@ _CAM_HUD_FIELDS = (
 # Tiggo 2022-24: STEER_STATUS (0x307) fields copied from cam onto the PT spoof.
 _CAM_STEER_STATUS_FIELDS = ("LKAS_AVAILABLE", "LKAS_AVAILABLE_2", "UNKNOWN", "ADAS_STATE")
 _CAM_STEER_STATUS_DEFAULT = {"LKAS_AVAILABLE": 1, "LKAS_AVAILABLE_2": 0, "UNKNOWN": 0, "ADAS_STATE": 1}
+JETOUR_PANDA_STOPPED_KPH = 1.0  # Match chery.h: front wheel raw values < 100 (0.01 kph/count).
+
+
+def _jetour_panda_stopped(wheel_speeds) -> bool:
+  return (
+    wheel_speeds["WHEEL_FL"] < JETOUR_PANDA_STOPPED_KPH and
+    wheel_speeds["WHEEL_FR"] < JETOUR_PANDA_STOPPED_KPH
+  )
 
 
 class CarState(CarStateBase):
@@ -64,6 +72,7 @@ class CarState(CarStateBase):
     self.eps_steering_angle = 0.0
     self.eps_driver_torque = 0
     self.eps_counter = 0
+    self.jetour_panda_stopped = False
     self.cruise_state = 1  # HUD CRUISE_STATE: 3=ENABLE 2=READY 1=IDLE
     # Tiggo 2022-24: TIGGO_8_ACC_ENABLE (0x3A5) flickers low at standstill while ACC still holds.
     self.tiggo22_cruise_latched = False
@@ -90,10 +99,13 @@ class CarState(CarStateBase):
         unit=1.0,
       )
     else:
+      wheel_speeds = cp.vl["WHEELSPEED_2"]
       self.parse_wheel_speeds(
-        ret, cp.vl["WHEELSPEED_2"]["WHEEL_FL"], cp.vl["WHEELSPEED_2"]["WHEEL_FR"],
+        ret, wheel_speeds["WHEEL_FL"], wheel_speeds["WHEEL_FR"],
         cp.vl["WHEELSPEED_1"]["WHEEL_BL"], cp.vl["WHEELSPEED_1"]["WHEEL_BR"],
       )
+      if self.CP.carFingerprint == CAR.CHERY_JETOUR_T1_IDM_PHEV:
+        self.jetour_panda_stopped = _jetour_panda_stopped(wheel_speeds)
     ret.vEgoCluster = ret.vEgo
     ret.standstill = ret.vEgoRaw < 0.01
 
