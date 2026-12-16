@@ -22,6 +22,7 @@ from opendbc.car.psa.psacan import psa_checksum
 from opendbc.car.rivian.riviancan import rivian_checksum
 from opendbc.car.ford.fordcan import FORD_CHECKSUM_FIELDS, ford_checksum
 from opendbc.car.mg.mgcan import mg_checksum
+from opendbc.car.geely.geelycan import geely_checksum
 
 
 class SignalType:
@@ -44,6 +45,7 @@ class SignalType:
   FORD_CHECKSUM = 16
   MG_CHECKSUM = 17
   HYUNDAI_CHECKSUM = 18
+  GEELY_CHECKSUM = 19
 
 
 @dataclass
@@ -282,6 +284,8 @@ def get_checksum_state(dbc_name: str) -> ChecksumState | None:
     return ChecksumState(SignalType.PSA_CHECKSUM, psa_checksum)
   elif dbc_name.startswith("byd_"):
     return ChecksumState(SignalType.BYD_CHECKSUM, byd_checksum)
+  elif dbc_name.startswith("geely_"):
+    return ChecksumState(SignalType.GEELY_CHECKSUM, geely_checksum)
   elif dbc_name == "ford_lincoln_base_pt":
     # Other _Cs fields are optional or use model-specific checksum algorithms.
     return ChecksumState(SignalType.FORD_CHECKSUM, ford_checksum, ford_setup_signal, checksum_pattern=r"_Cs$",
@@ -300,7 +304,10 @@ def set_signal_type(sig: Signal, chk: ChecksumState | None, dbc_name: str, line_
       chk.setup_signal(sig, dbc_name, line_num)
     if (re.search(chk.checksum_pattern, sig.name) and
         (chk.checksum_fields is None or address in chk.checksum_fields)):
-      sig.type = chk.checksum_type
-      sig.calc_checksum = chk.calc_checksum
+      # The Geely checksum is specific to LKAS 0x33. Other messages in this DBC
+      # carry unrelated checksum bytes and must not use this algorithm.
+      if not dbc_name.startswith("geely_") or address == 0x33:
+        sig.type = chk.checksum_type
+        sig.calc_checksum = chk.calc_checksum
     elif sig.name == "COUNTER":
       sig.type = SignalType.COUNTER

@@ -18,6 +18,24 @@ MAX_LATERAL_ACCEL = ISO_LATERAL_ACCEL + (ACCELERATION_DUE_TO_GRAVITY * AVERAGE_R
 MAX_LATERAL_JERK = 3.0 + (ACCELERATION_DUE_TO_GRAVITY * AVERAGE_ROAD_ROLL)  # ~3.6 m/s^3
 
 
+def lowpass_steer_cmd(
+  x: float,
+  y_prev: float | None,
+  *,
+  alpha: float | None = None,
+  cutoff_hz: float | None = None,
+  dt: float | None = None,
+) -> float:
+  """First-order lowpass on steer angle command; y_prev None passes x through."""
+  if y_prev is None:
+    return float(x)
+  if alpha is None:
+    if cutoff_hz is None or dt is None:
+      raise ValueError("lowpass_steer_cmd requires alpha or (cutoff_hz, dt)")
+    alpha = math.exp(-2.0 * math.pi * cutoff_hz * dt)
+  return alpha * y_prev + (1.0 - alpha) * float(x)
+
+
 # TODO: deprecate in favor of vehicle-model-based limiting
 #  (need to solve cars having different steering ratios, etc.)
 @dataclass
