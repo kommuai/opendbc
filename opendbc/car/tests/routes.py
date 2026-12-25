@@ -377,12 +377,12 @@ routes = [
   CarTestRoute("6a7075a4fdd765ee/0000004e--1f612006dd", PSA.PSA_PEUGEOT_208),
 
   CarTestRoute("148fa33c79475c93/00000002--bb5e1aa449", BYD.BYD_ATTO_3),
-  CarTestRoute(f"{_GOLDEN}/2026-07-19--07-40-57", BYD.BYD_SEAL6, segment=0),
+  CarTestRoute(f"{_GOLDEN}/2026-07-19--07-40-57", BYD.BYD_SEAL6),
 
-  CarTestRoute(f"{_GOLDEN}/2026-05-22--10-14-39", DNGA.PERODUA_MYVI, segment=0),
-  CarTestRoute(f"{_GOLDEN}/2026-01-16--02-44-20", PROTON.PROTON_X50, segment=0),
-  CarTestRoute(f"{_GOLDEN}/2026-11-20--02-46-30", PROTON.PROTON_S70, segment=0),
-  CarTestRoute(f"{_GOLDEN}/2026-07-02--05-56-42", CHERY.CHERY_OMODA_5, segment=0),
+  CarTestRoute(f"{_GOLDEN}/2026-05-22--10-14-39", DNGA.PERODUA_MYVI),
+  CarTestRoute(f"{_GOLDEN}/2026-01-16--02-44-20", PROTON.PROTON_X50),
+  CarTestRoute(f"{_GOLDEN}/2026-11-20--02-46-30", PROTON.PROTON_S70),
+  CarTestRoute(f"{_GOLDEN}/2026-07-02--05-56-42", CHERY.CHERY_OMODA_5),
 
   CarTestRoute("bc095dc92e101734/000000db--ee9fe46e57", RIVIAN.RIVIAN_R1),
   CarTestRoute("c70d59e4150956fc/0000006e--48bfbfda01", RIVIAN.RIVIAN_R1), # GEN2
