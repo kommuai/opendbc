@@ -5,7 +5,7 @@ from opendbc.can.packer import CANPacker
 from opendbc.car.sng_helper import SngHelper
 from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.lateral import apply_dist_to_meas_limits
-from opendbc.car.proton.protoncan import create_acc_cmd, create_can_steer_command, create_steering_torque_spoof, send_buttons
+from opendbc.car.proton.protoncan import create_acc_cmd, create_can_steer_command, create_steering_torque_spoof, proton_should_send_acc_cmd, send_buttons
 from opendbc.car.proton.values import DBC, CAR, CarControllerParams
 
 PROTON_DRIVER_TORQUE_FACTOR = 30
@@ -164,18 +164,20 @@ class CarController(CarControllerBase):
       )
 
       if self.openpilot_long:
-        accel_cmd = accel_cmd * ACCEL_POSITIVE_SCALE if accel_cmd >= 0 else accel_cmd * ACCEL_NEGATIVE_SCALE
+        gas_override = CS.out.gasPressed and CS.out.cruiseState.enabled
+        if proton_should_send_acc_cmd(CC.longActive, gas_override):
+          accel_cmd = accel_cmd * ACCEL_POSITIVE_SCALE if accel_cmd >= 0 else accel_cmd * ACCEL_NEGATIVE_SCALE
 
-        can_sends.append(
-          create_acc_cmd(
-            self.packer,
-            accel_cmd,
-            CC.longActive,
-            CS.out.gasPressed and CS.out.cruiseState.enabled,
-            CS.out.standstill,
-            CS.stock_acc_cmd_values,
+          can_sends.append(
+            create_acc_cmd(
+              self.packer,
+              accel_cmd,
+              CC.longActive,
+              gas_override,
+              CS.out.standstill,
+              CS.stock_acc_cmd_values,
+            )
           )
-        )
 
     self._update_cancel_spam(CS, pcm_cancel_cmd, can_sends)
 

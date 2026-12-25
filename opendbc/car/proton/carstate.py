@@ -5,6 +5,7 @@ from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car import Bus, create_button_events
 from opendbc.car.interfaces import CarStateBase
 from opendbc.car.proton.values import DBC, HUD_MULTIPLIER, CANBUS, CAR
+from opendbc.car.proton.protoncan import proton_cruise_enabled
 from time import monotonic
 from enum import Enum, auto
 
@@ -193,11 +194,11 @@ class CarState(CarStateBase):
     ret.cruiseState.speedCluster = self.cruise_speed
     ret.cruiseState.speed = ret.cruiseState.speedCluster / HUD_MULTIPLIER
     self.cruise_standstill = bool(cp_cam.vl["ACC_CMD"]["STANDSTILL_REQ"]) and not ret.gasPressed
-    ret.cruiseState.standstill = False
+    ret.cruiseState.standstill = self.cruise_standstill
     ret.cruiseState.nonAdaptive = False
-    ret.cruiseState.enabled = (
-      cp_cam.vl["ACC_CMD"]["ACC_REQ"] + cp_cam.vl["ACC_CMD"]["STANDSTILL_REQ"] + cp_cam.vl["ACC_CMD"]["ACCEL_ALLOWED"]
-    ) > 1
+    ret.cruiseState.enabled = proton_cruise_enabled(
+      cp_cam.vl["ACC_CMD"]["ACC_REQ"], cp_cam.vl["ACC_CMD"]["STANDSTILL_REQ"]
+    )
 
     ret.leftBlinker = bool(cp.vl["LEFT_STALK"]["LEFT_SIGNAL"])
     ret.rightBlinker = bool(cp.vl["LEFT_STALK"]["RIGHT_SIGNAL"])

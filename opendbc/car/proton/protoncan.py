@@ -1,6 +1,16 @@
 from opendbc.car.crc import CRC8H2F
 
 
+def proton_cruise_enabled(acc_req, standstill_req):
+  """Return stock ACC engagement state from the two engagement signals."""
+  return bool(acc_req or standstill_req)
+
+
+def proton_should_send_acc_cmd(long_active, gas_override):
+  """Only transmit ACC control while openpilot is controlling or overriding gas."""
+  return long_active or gas_override
+
+
 def proton_checksum(address: int, sig, d: bytearray) -> int:
   """CRC8 8H2F/AUTOSAR. Checksum in last byte; CRC over bytes 0..size-2, final XOR 0xFF."""
   del address, sig
