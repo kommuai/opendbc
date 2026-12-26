@@ -34,6 +34,7 @@
 #include "opendbc/safety/modes/psa.h"
 #include "opendbc/safety/modes/byd.h"
 #include "opendbc/safety/modes/dnga.h"
+#include "opendbc/safety/modes/proton.h"
 #include "opendbc/safety/modes/chery.h"
 #include "opendbc/safety/modes/hyundai_canfd.h"
 
@@ -368,6 +369,7 @@ static const safety_hook_config safety_hook_registry[] = {
   {SAFETY_ALLOUTPUT, &alloutput_hooks},
 #endif
   {SAFETY_DNGA, &dnga_hooks},
+  {SAFETY_PROTON, &proton_hooks},
   {SAFETY_CHERY, &chery_hooks},
 };
 

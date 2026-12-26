@@ -17,6 +17,7 @@ from opendbc.car.tesla.values import CAR as TESLA
 from opendbc.car.toyota.values import CAR as TOYOTA
 from opendbc.car.volkswagen.values import CAR as VOLKSWAGEN
 from opendbc.car.geely.values import CAR as GEELY
+from opendbc.car.proton.values import CAR as PROTON
 from opendbc.car.dnga.values import CAR as DNGA
 from opendbc.car.chery.values import CAR as CHERY
 
