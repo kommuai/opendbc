@@ -5,7 +5,7 @@ from opendbc.can import CANDefine, CANParser
 from opendbc.car import Bus, create_button_events
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.interfaces import CarStateBase
-from opendbc.car.byd.values import DBC, CANBUS, BydFlags, HUD_MULTIPLIER, LKASConfig
+from opendbc.car.byd.values import DBC, CANBUS, BydFlags, HUD_MULTIPLIER, LKASConfig, Params, update_byd_distance_personality
 
 ButtonType = structs.CarState.ButtonEvent.Type
 
@@ -26,10 +26,10 @@ class CarState(CarStateBase):
     self.mpc_lkas_active = False
     self.cam_lkas = {}
     self.esc_eps = {}
+    self.distance_val = 0
+    self.params = Params()
     self.btn_acc_cancel = 0
     self.btn_acc_set_reset = 0
-    self.btn_acc_dist_inc = 0
-    self.btn_acc_dist_dec = 0
 
   def update(self, can_parsers):
     cp = can_parsers[Bus.pt]
@@ -46,15 +46,16 @@ class CarState(CarStateBase):
     lkas_hud_acc_on1 = bool(acc_parser.vl["ACC_HUD_ADAS"]["AccOn1"])
     self.acc_state = int(acc_parser.vl["ACC_HUD_ADAS"]["AccState"])
 
+    prev_distance_val = self.distance_val
+    self.distance_val = int(acc_parser.vl["ACC_HUD_ADAS"]["SetDistance"])
+    notify = int(acc_parser.vl["ACC_HUD_ADAS"]["Notify"])
+    update_byd_distance_personality(self.params, prev_distance_val, self.distance_val, notify, disengage_notify=8)
+
     prev_btn_acc_cancel = self.btn_acc_cancel
     prev_btn_acc_set_reset = self.btn_acc_set_reset
-    prev_btn_acc_dist_inc = self.btn_acc_dist_inc
-    prev_btn_acc_dist_dec = self.btn_acc_dist_dec
 
     self.btn_acc_cancel = int(cp.vl["PCM_BUTTONS"]["BTN_AccCancel"])
     self.btn_acc_set_reset = int(cp.vl["PCM_BUTTONS"]["BTN_AccUpDown_Cmd"])
-    self.btn_acc_dist_inc = int(cp.vl["PCM_BUTTONS"]["BTN_AccDistanceIncrease"])
-    self.btn_acc_dist_dec = int(cp.vl["PCM_BUTTONS"]["BTN_AccDistanceDecrease"])
 
     # Song Plus flipped harness: wheel speed on bus 0 (byd_general_pt layout), not Han CARSPEED.
     self.parse_wheel_speeds(ret,
@@ -113,8 +114,6 @@ class CarState(CarStateBase):
     ret.buttonEvents = [
       *create_button_events(self.btn_acc_cancel, prev_btn_acc_cancel, {1: ButtonType.cancel}),
       *create_button_events(self.btn_acc_set_reset, prev_btn_acc_set_reset, {1: ButtonType.decelCruise, 3: ButtonType.accelCruise}),
-      *create_button_events(self.btn_acc_dist_inc, prev_btn_acc_dist_inc, {1: ButtonType.gapAdjustCruise}),
-      *create_button_events(self.btn_acc_dist_dec, prev_btn_acc_dist_dec, {1: ButtonType.gapAdjustCruise}),
     ]
 
     return ret

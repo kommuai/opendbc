@@ -6,39 +6,12 @@ from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.byd.cam_lka_can import pack_lkas_hud_status_passthrough
 from opendbc.car.interfaces import CarStateBase
 from opendbc.car.byd.values import (
+  Params, update_byd_distance_personality,
   DBC, CANBUS, HUD_MULTIPLIER, CAR, BYD_OP_LONG_PLATFORMS, BYD_CAM_BUS_ACC_PLATFORMS,
 )
 
 
-try:
-  from openpilot.common.params import Params
-except (ImportError, ModuleNotFoundError):
-  class Params:
-    def put(self, _key, _value):
-      pass
-
-
 SEALION8_MAX_WHEEL_SPEED_KPH = 300.0
-BYD_ACC_NOTIFY_DISENGAGE = 2
-
-# Support both one-hot values in the general PT DBC table and the sequential
-# 1-4 values observed on BYD platforms using the same ACC_HUD_ADAS signal.
-BYD_DISTANCE_TO_PERSONALITY = {
-  1: 2,  # 1 bar -> aggressive
-  2: 1,  # 2 bar -> standard
-  3: 0,  # 3 bar in sequential encoding -> relaxed
-  4: 0,  # 3 bar one-hot / 4 bar sequential -> relaxed
-  8: 0,  # 4 bar one-hot -> relaxed
-}
-
-
-def update_byd_distance_personality(params, distance_val, notify):
-  if distance_val not in BYD_DISTANCE_TO_PERSONALITY or notify == BYD_ACC_NOTIFY_DISENGAGE:
-    return False
-
-  params.put("LongitudinalPersonality", BYD_DISTANCE_TO_PERSONALITY[distance_val])
-  return True
-
 
 class CarState(CarStateBase):
   def __init__(self, CP):
@@ -63,8 +36,7 @@ class CarState(CarStateBase):
     self.lkas_hud_status_passthrough = 0
     self.lkas_rdy_btn = False
     self.op_long = True
-    self.distance_val = 1
-    self._last_personality_distance_val = None
+    self.distance_val = 0
     self.params = Params()
     self.cruise_standstill = False
     self.standstill_wait = False
@@ -170,12 +142,10 @@ class CarState(CarStateBase):
     if self.CP.carFingerprint == CAR.BYD_SEAL6:
       ret.cruiseState.available |= bool(parser_alt.vl["ACC_HUD_ADAS"]["ACC_ON2"])
 
+    prev_distance_val = self.distance_val
     self.distance_val = int(parser_alt.vl["ACC_HUD_ADAS"]["SET_DISTANCE"])
     notify = int(parser_alt.vl["ACC_HUD_ADAS"]["NOTIFY"])
-    if self.distance_val != self._last_personality_distance_val:
-      updated = update_byd_distance_personality(self.params, self.distance_val, notify)
-      if updated:
-        self._last_personality_distance_val = self.distance_val
+    update_byd_distance_personality(self.params, prev_distance_val, self.distance_val, notify)
 
     if (cp.vl["PCM_BUTTONS"]["SET_BTN"] != 0 or cp.vl["PCM_BUTTONS"]["RES_BTN"] != 0) and not ret.brakePressed:
       self.is_cruise_latch = True

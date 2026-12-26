@@ -168,3 +168,32 @@ ACCEL_MULT = defaultdict(
     CAR.BYD_SHARK: 1,
   },
 )
+
+try:
+  from openpilot.common.params import Params
+except (ImportError, ModuleNotFoundError):
+  class Params:
+    def put(self, _key, _value):
+      pass
+
+
+BYD_DISTANCE_TO_PERSONALITY = {
+  1: 0,  # 1 bar: aggressive
+  2: 1,  # 2 bars: standard
+  3: 2,  # 3 bars: relaxed
+  4: 2,  # 4 bars: relaxed
+}
+BYD_PERSONALITY_DISTANCE_VALUES = frozenset(BYD_DISTANCE_TO_PERSONALITY)
+
+
+def update_byd_distance_personality(params, prev_distance_val, distance_val, notify, disengage_notify=2):
+  # Ignore signal clears on disengage and duplicate or unmapped values.
+  if (
+    distance_val not in BYD_PERSONALITY_DISTANCE_VALUES or
+    prev_distance_val == distance_val or
+    notify == disengage_notify
+  ):
+    return False
+
+  params.put("LongitudinalPersonality", BYD_DISTANCE_TO_PERSONALITY[distance_val])
+  return True

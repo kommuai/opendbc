@@ -323,6 +323,6 @@ BO_ 884 RADAR_TRACK_COMBINE: 8 XXX
  SG_ CHECKSUM : 63|8@0+ (1,0) [0|255] "" XXX
 
 VAL_ 578 GEAR 4 "D" 2 "R" 1 "P" ;
-VAL_ 813 SET_DISTANCE 8 "4bar" 4 "3bar" 2 "2bar" 1 "1bar" ;
+VAL_ 813 SET_DISTANCE 4 "4BAR" 3 "3BAR" 2 "2BAR" 1 "1BAR" ;
 VAL_ 813 NOTIFY 4 "OVERRIDE" 3 "ENGAGE" 2 "DISENGAGE" 7 "ACC_ON" 8 "ACC_OFF" 0 "NONE";
 VAL_ 813 CRUISE_STATE 0 "OFF" 1 "Passive" 2 "StandBy" 3 "Active" 4 "BrakeOnly" 5 "Override" 6 "StandStillActive" 7 "StandStillWait" 8 "Failure" 9 "PermanentFailure";
