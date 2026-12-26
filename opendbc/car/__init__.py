@@ -94,6 +94,17 @@ def rate_limit(new_value, last_value, dw_step, up_step):
   return float(np.clip(new_value, last_value + dw_step, last_value + up_step))
 
 
+def dbc_dict(pt: str, radar: str | None = None) -> DbcDict:
+  out: DbcDict = {Bus.pt: pt}
+  if radar is not None:
+    out[Bus.radar] = radar
+  return out
+
+
+def make_can_msg(addr: int, dat: bytes, bus: int) -> CanData:
+  return CanData(addr, dat, bus)
+
+
 def make_tester_present_msg(addr, bus, subaddr=None, suppress_response=False):
   dat = [0x02, uds.SERVICE_TYPE.TESTER_PRESENT]
   if subaddr is not None:
@@ -231,3 +242,7 @@ class Platforms(str, ReprEnum, metaclass=PlatformsType):
   @classmethod
   def create_dbc_map(cls) -> dict[str, DbcDict]:
     return {p: p.config.dbc_dict for p in cls}
+
+  @classmethod
+  def with_flags(cls, flags: int) -> set['Platforms']:
+    return {p for p in cls if p.config.flags & flags}

@@ -262,6 +262,7 @@ Not everything will apply to your car. If something can't be tested, let us know
   - [ ] Add or update tests for fingerprinting, parsing, command construction, and discovered edge cases.
   - [ ] Run applicable [car interface tests](../opendbc/car/tests/) and [safety tests](../opendbc/safety/tests/).
   - [ ] [`test_models.py`](../opendbc/car/tests/test_models.py) passes on the new routes; it replays them to check CAN validity and that safety agrees with carstate and accepts our commands.
+  - [ ] Kommu golden logs: under `/home/kommu/data2/upload2/ci_route_replay/openpilotci/` (comma layout; see [`ci_route_layout.py`](../opendbc/car/tests/ci_route_layout.py)).
   - [ ] Run the repository checks in [`test.sh`](../test.sh) and fix any failures.
 
 - Regression validation

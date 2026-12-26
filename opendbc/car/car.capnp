@@ -648,6 +648,10 @@ struct CarParams {
     volvo @36;
     bmw @37;
     mg @38;
+    proton @39;
+    dnga @40;
+    chery @41;
+    peroduaQve @42;
   }
 
   enum SteerControlType {

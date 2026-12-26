@@ -82,19 +82,17 @@ def _make_car_test(car_name):
       now_nanos += int(DT_CTRL * 1e9)  # 10ms
 
     # Test radar interface
-    radar_interface = car_interface.RadarInterface(car_params)
-    assert radar_interface
+    if car_interface.RadarInterface is not None:
+      radar_interface = car_interface.RadarInterface(car_params)
+      assert radar_interface
 
-    # Run radar interface once
-    radar_interface.update([])
-    if radar_interface.rcp is not None:
-      radar_interface._update(radar_interface.rcp, {radar_interface.trigger_msg})
-
-    # Test radar fault
-    if radar_interface.rcp is not None:
-      cans = [(0, [CanData(0, b'', 0) for _ in range(5)])]
-      rr = radar_interface.update(cans)
-      assert rr is None or len(rr.errors) > 0
+      # Run the public radar interface path. Some brands override _update with
+      # different parser state and should not be called through the base class.
+      radar_interface.update([])
+      if radar_interface.rcp is not None:
+        cans = [(0, [CanData(0, b'', 0) for _ in range(5)])]
+        rr = radar_interface.update(cans)
+        assert rr is None or len(rr.errors) > 0
 
   return test
 

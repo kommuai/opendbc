@@ -182,6 +182,8 @@ class CarParts:
     return self.parts + parts
 
 
+CUSTOM_CAR_PARTS = CarParts.common([CarHarness.custom])
+
 CarFootnote = namedtuple("CarFootnote", ["text", "column", "docs_only", "setup_note"], defaults=(False, False))
 
 
@@ -232,6 +234,7 @@ class CarDocs:
 
   # the simplest description of the requirements for the US market
   package: str
+  variant: str = ""
 
   video: str | None = None
   setup_video: str | None = None
@@ -239,6 +242,13 @@ class CarDocs:
   min_steer_speed: float | None = None
   min_enable_speed: float | None = None
   auto_resume: bool | None = None
+  acc_low_speed: bool | None = None
+  # Kommu docs / support matrix (not used by upstream doc generation)
+  acc_speed_range: str | None = None
+  acc_stop_and_go: bool | None = None
+  lkc_torque: str | None = None
+  lkc_speed_range: str | None = None
+  max_steering_angle: str | None = None
 
   # all the parts needed for the supported car
   car_parts: CarParts = field(default_factory=CarParts)
@@ -248,6 +258,7 @@ class CarDocs:
   merged: bool = True
   support_type: SupportType = SupportType.UPSTREAM
   support_link: str | None = "#upstream"
+  kommu_supported: bool = False
 
   def __post_init__(self):
     self.make, self.model, self.years = split_name(self.name)

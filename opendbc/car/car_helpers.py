@@ -1,4 +1,5 @@
 import os
+import re
 import time
 
 from opendbc.car import gen_empty_fingerprint
@@ -8,7 +9,7 @@ from opendbc.car.structs import CarParams, CarParamsT
 from opendbc.car.fingerprints import eliminate_incompatible_cars, all_legacy_fingerprint_cars
 from opendbc.car.fw_versions import ObdCallback, get_fw_versions_ordered, get_present_ecus, match_fw_to_car
 from opendbc.car.mock.values import CAR as MOCK
-from opendbc.car.values import BRANDS
+from opendbc.car.values import BRANDS, PLATFORMS
 from opendbc.car.vin import get_vin, is_valid_vin, VIN_UNKNOWN
 
 FRAME_FINGERPRINT = 100  # 1s
@@ -37,6 +38,45 @@ def _get_interface_names() -> dict[str, list[str]]:
 # imports from directory opendbc/car/<name>/
 interface_names = _get_interface_names()
 interfaces = load_interfaces(interface_names)
+
+_CAR_DOC_NAME_RE = re.compile(r"\s+\d{4}(-\d{2})?.*$")
+
+
+def _car_doc_stem(name: str) -> str:
+  return _CAR_DOC_NAME_RE.sub("", name).casefold().strip()
+
+
+def resolve_forced_car(forced_car: str | None) -> str | None:
+  if forced_car is None:
+    return None
+  forced_car = forced_car.strip()
+  if not forced_car:
+    return None
+  if forced_car in interfaces:
+    return forced_car
+
+  forced_cf = forced_car.casefold()
+  forced_stem = _car_doc_stem(forced_car)
+  matches: set[str] = set()
+
+  for platform_str, platform in PLATFORMS.items():
+    if platform_str not in interfaces:
+      continue
+    if platform_str.casefold() == forced_cf:
+      return platform_str
+    for doc in platform.config.car_docs:
+      if doc.name == forced_car or doc.name.casefold() == forced_cf:
+        return platform_str
+      if _car_doc_stem(doc.name) == forced_stem:
+        matches.add(platform_str)
+
+  if len(matches) == 1:
+    return matches.pop()
+  if len(matches) > 1:
+    carlog.error({"event": "ambiguous CarName", "CarName": forced_car, "candidates": sorted(matches)})
+  else:
+    carlog.error({"event": "invalid CarName", "CarName": forced_car})
+  return None
 
 
 def can_fingerprint(can_recv: CanRecvCallable) -> tuple[str | None, dict[int, dict]]:
@@ -82,7 +122,7 @@ def can_fingerprint(can_recv: CanRecvCallable) -> tuple[str | None, dict[int, di
 
 # **** for use live only ****
 def fingerprint(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_multiplexing: ObdCallback,
-                cached_params: CarParamsT | None) -> tuple[str | None, dict, str, list[CarParams.CarFw], CarParams.FingerprintSource, bool]:
+                cached_params: CarParamsT | None, forced_car: str | None = None) -> tuple[str | None, dict, str, list[CarParams.CarFw], CarParams.FingerprintSource, bool]:
   fixed_fingerprint = os.environ.get('FINGERPRINT', "")
   skip_fw_query = os.environ.get('SKIP_FW_QUERY', False)
   disable_fw_cache = os.environ.get('DISABLE_FW_CACHE', False)
@@ -137,6 +177,12 @@ def fingerprint(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_mu
     source = CarParams.FingerprintSource.fw
     exact_match = exact_fw_match
 
+  resolved_car = resolve_forced_car(forced_car)
+  if resolved_car is not None:
+    car_fingerprint = resolved_car
+    source = CarParams.FingerprintSource.fixed
+    exact_match = True
+
   if fixed_fingerprint:
     car_fingerprint = fixed_fingerprint
     source = CarParams.FingerprintSource.fixed
@@ -149,8 +195,8 @@ def fingerprint(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_mu
 
 
 def get_car(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_multiplexing: ObdCallback, alpha_long_allowed: bool,
-            is_release: bool, cached_params: CarParamsT | None = None):
-  candidate, fingerprints, vin, car_fw, source, exact_match = fingerprint(can_recv, can_send, set_obd_multiplexing, cached_params)
+            is_release: bool, cached_params: CarParamsT | None = None, forced_car: str | None = None):
+  candidate, fingerprints, vin, car_fw, source, exact_match = fingerprint(can_recv, can_send, set_obd_multiplexing, cached_params, forced_car)
 
   if candidate is None:
     carlog.error({"event": "car doesn't match any fingerprints", "fingerprints": repr(fingerprints)})

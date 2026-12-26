@@ -254,6 +254,20 @@ class CANParser:
     return updated_addrs
 
 
+def relax_message_integrity(parser: CANParser, addresses: int | Sequence[int], *, checksum: bool = True, counter: bool = True) -> None:
+  """Ignore DBC checksum/counter checks for selected addresses (stock buses often disagree with DBC)."""
+  if isinstance(addresses, numbers.Integral):
+    addresses = (int(addresses),)
+  for addr in addresses:
+    state = parser.message_states.get(addr)
+    if state is None:
+      continue
+    if checksum:
+      state.ignore_checksum = True
+    if counter:
+      state.ignore_counter = True
+
+
 class CANDefine:
   def __init__(self, dbc_name: str):
     dbc = DBC(dbc_name)

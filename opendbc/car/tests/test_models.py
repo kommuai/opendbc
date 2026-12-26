@@ -9,7 +9,7 @@ import unittest
 from collections import Counter, defaultdict
 from pathlib import Path
 from urllib.parse import quote, urlparse
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from opendbc.car import DT_CTRL, gen_empty_fingerprint, structs
 from opendbc.car.can_definitions import CanData
@@ -18,6 +18,7 @@ from opendbc.car.fingerprints import MIGRATION
 from opendbc.car.honda.values import HondaFlags
 from opendbc.car.logreader import LogReader
 from opendbc.car.structs import car
+from opendbc.car.tests.ci_route_layout import local_segment_log, remote_segment_urls
 from opendbc.car.tests.routes import CarTestRoute, non_tested_cars, routes
 from opendbc.car.toyota.values import ToyotaFlags
 from opendbc.car.values import PLATFORMS, Platform
@@ -35,13 +36,14 @@ ANGLE_DEG_TO_CAN = {
   "toyota": 17.452007,
   "nissan": 100,
   "psa": 10,
+  "byd": 10,
+  "chery": 10,
 }
 
 NUM_JOBS = int(os.environ.get("NUM_JOBS", "1"))
 JOB_ID = int(os.environ.get("JOB_ID", "0"))
 RELAY_TRANSITION_TIMEOUT_US = 10_000_000
 DOWNLOAD_CACHE_ROOT = Path(os.environ.get("COMMA_CACHE", "/tmp/comma_download_cache"))
-OPENPILOT_CI_URL = "https://commadataci.blob.core.windows.net/openpilotci"
 COMMA_API_URL = "https://api.commadotai.com"
 
 
@@ -58,20 +60,26 @@ def get_test_cases() -> list[tuple[str, CarTestRoute | None]]:
 
 
 def get_cached_segment(route: str, segment: int) -> Path:
-  for filename in ("rlog.zst", "rlog.bz2"):
-    url = f"{OPENPILOT_CI_URL}/{route.replace('|', '/')}/{segment}/{filename}"
+  local = local_segment_log(route, segment)
+  if local is not None:
+    return local
+
+  for url in remote_segment_urls(route, segment):
     try:
       return get_cached_url(url)
     except OSError:
       pass
 
   canonical_route = route.replace("/", "|")
-  with urlopen(f"{COMMA_API_URL}/v1/route/{quote(canonical_route, safe='')}/files") as response:
-    route_files = json.load(response)
-  for url in route_files["logs"]:
-    path = Path(urlparse(url).path)
-    if path.parent.name == str(segment) and path.name.startswith("rlog."):
-      return get_cached_url(url)
+  try:
+    with urlopen(f"{COMMA_API_URL}/v1/route/{quote(canonical_route, safe='')}/files") as response:
+      route_files = json.load(response)
+    for url in route_files["logs"]:
+      path = Path(urlparse(url).path)
+      if path.parent.name == str(segment) and path.name.startswith("rlog."):
+        return get_cached_url(url)
+  except OSError:
+    pass
 
   raise FileNotFoundError(f"no log found for {route}/{segment}")
 
@@ -83,7 +91,8 @@ def get_cached_url(url: str) -> Path:
   if not cache_path.exists():
     cache_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = cache_path.with_suffix(f".{os.getpid()}.tmp")
-    with urlopen(url) as response, open(tmp_path, "wb") as output:
+    request = Request(url, headers={"User-Agent": "opendbc-test_models/1.0"})
+    with urlopen(request) as response, open(tmp_path, "wb") as output:
       output.write(response.read())
     tmp_path.replace(cache_path)
   return cache_path
@@ -395,6 +404,8 @@ class TestCarModelBase(unittest.TestCase):
         packet = libsafety_py.make_CANPacket(msg.address, msg.src % 4, msg.dat)
         ret = self.safety.safety_rx_hook(packet)
         self.assertEqual(1, ret, f"safety RX failed ({ret=}): {(msg.address, msg.src % 4)}")
+
+      self.safety.safety_tick()
 
       if idx == 0:
         CS_prev = CS

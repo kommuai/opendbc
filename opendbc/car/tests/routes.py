@@ -16,8 +16,14 @@ from opendbc.car.values import Platform
 from opendbc.car.volkswagen.values import CAR as VOLKSWAGEN
 from opendbc.car.body.values import CAR as COMMA
 from opendbc.car.byd.values import CAR as BYD
+from opendbc.car.chery.values import CAR as CHERY
+from opendbc.car.dnga.values import CAR as DNGA
+from opendbc.car.proton.values import CAR as PROTON
 from opendbc.car.psa.values import CAR as PSA
 from opendbc.car.mg.values import CAR as MG
+
+# Golden Kommu routes: logs on supercomp under /home/kommu/data2/upload2/ci_route_replay/openpilotci/.
+_GOLDEN = "1baf4aff48821a90"
 
 # FIXME: add routes for these cars
 non_tested_cars = [
@@ -39,6 +45,19 @@ non_tested_cars = [
   # These are on the 2-bit DAS_steeringControlType firmware, which is dashcam only, need new routes
   TESLA.TESLA_MODEL_X,
 
+  # Kommu BYD / DNGA / Proton / Chery — no golden route yet (no rlog on upload)
+  BYD.BYD_SONG_PLUS_DMI_21,
+  BYD.BYD_SEAL,
+  BYD.BYD_SEALION8_DMI,
+  BYD.BYD_SHARK,
+  DNGA.PERODUA_ALZA,
+  DNGA.PERODUA_ATIVA,
+  DNGA.TOYOTA_VIOS,
+  PROTON.PROTON_X70,
+  CHERY.CHERY_JAECOO_J7_PHEV,
+  CHERY.CHERY_JAECOO_J7_PETROL,
+  CHERY.CHERY_TIGGO_8_PRO_2025,
+  CHERY.CHERY_ICAUR_03,
 ]
 
 
@@ -354,6 +373,16 @@ routes = [
   CarTestRoute("6a7075a4fdd765ee/0000004e--1f612006dd", PSA.PSA_PEUGEOT_208),
 
   CarTestRoute("148fa33c79475c93/00000002--bb5e1aa449", BYD.BYD_ATTO_3),
+  CarTestRoute(f"{_GOLDEN}/2026-07-19--07-40-57", BYD.BYD_SEAL6),
+  CarTestRoute(f"{_GOLDEN}/2026-11-23--00-52-25", BYD.BYD_M6),
+  CarTestRoute(f"{_GOLDEN}/2026-11-23--03-13-38", BYD.BYD_SEALION7),
+
+  CarTestRoute(f"{_GOLDEN}/2026-05-22--10-14-39", DNGA.PERODUA_MYVI),
+  CarTestRoute(f"{_GOLDEN}/2026-11-20--03-25-10", PROTON.PROTON_X50),
+  CarTestRoute(f"{_GOLDEN}/2026-11-20--02-46-30", PROTON.PROTON_S70),
+  CarTestRoute(f"{_GOLDEN}/2026-11-23--08-56-23", PROTON.PROTON_X90, segment=13),
+  CarTestRoute(f"{_GOLDEN}/2026-07-02--05-56-42", CHERY.CHERY_OMODA_5),
+  CarTestRoute(f"{_GOLDEN}/2026-11-20--03-37-26", CHERY.CHERY_TIGGO_8_PRO_2022_2024),
 
   CarTestRoute("bc095dc92e101734/000000db--ee9fe46e57", RIVIAN.RIVIAN_R1),
   CarTestRoute("c70d59e4150956fc/0000006e--48bfbfda01", RIVIAN.RIVIAN_R1), # GEN2

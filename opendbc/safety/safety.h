@@ -368,6 +368,15 @@ static const safety_hook_config safety_hook_registry[] = {
 };
 
 static int set_hooks_copy(uint16_t mode, uint16_t param) {
+  const bool preserve_ignition_line_sticky =
+      (mode == SAFETY_SILENT) || (mode == SAFETY_ELM327) || (mode == SAFETY_NOOUTPUT) ||
+      (mode == SAFETY_ALLOUTPUT) || (mode == SAFETY_PROTON);
+  if (!preserve_ignition_line_sticky) {
+    safety_setup.ignore_ignition_line_sticky = false;
+  }
+  safety_setup.ignore_ignition_line = false;
+  safety_setup.ignore_ignition_line_redundant = false;
+
   // reset state set by safety mode
   safety = (SafetyState){
     .heartbeat_engaged = safety.heartbeat_engaged,
