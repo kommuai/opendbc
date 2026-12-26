@@ -3,7 +3,8 @@ import itertools
 import unittest
 import numpy as np
 
-from opendbc.car.byd.carcontroller import get_safety_CP
+from opendbc.car.byd.carcontroller_cam_lka import get_safety_CP
+from opendbc.car.byd.carcontroller_cam_lka import CarController as CamLkaCarController
 from opendbc.car.byd.values import CarControllerParams
 from opendbc.car.lateral import get_max_angle_delta_vm, get_max_angle_vm
 from opendbc.car.structs import CarParams
@@ -26,7 +27,7 @@ class TestBydSafety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
   SAFETY_MODEL = CarParams.SafetyModel.byd
 
   RELAY_MALFUNCTION_ADDRS = {0: (STEERING_MODULE_ADAS, LKAS_HUD_ADAS)}
-  FWD_BLACKLISTED_ADDRS = {2: [STEERING_MODULE_ADAS, LKAS_HUD_ADAS]}
+  FWD_BLACKLISTED_ADDRS = {2: [STEERING_MODULE_ADAS, LKAS_HUD_ADAS, 0x32E]}
   TX_MSGS = [[STEERING_MODULE_ADAS, 0], [LKAS_HUD_ADAS, 0], [PCM_BUTTONS, 0]]
 
   MAIN_BUS = 0
@@ -97,6 +98,40 @@ class TestBydSafety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
   def test_angle_cmd_when_enabled(self):
     # We properly test lateral acceleration and jerk below
     pass
+
+  def test_cam_lka_controller_command_matches_vm_safety_at_recorded_speed(self):
+    # Recreate the rejected 0x1E2 burst near 6.65 m/s. The old camera limiter
+    # allowed 3.1 deg on the first active frame; the shared VM limiter clips it
+    # to the same jerk envelope checked by the actual BYD safety hook.
+    self.safety.set_safety_hooks(self.SAFETY_MODEL, 7)
+    self.safety.init_tests()
+    speed = 6.65  # CarState speed includes the 0.66 wheelSpeedFactor.
+    safety_speed = speed / 0.66  # Panda decodes the unscaled 0x1F0 wheel speed.
+    wheel_packer = common.CANPackerSafety("byd_general_pt")
+    speed_kph = safety_speed * 3.6
+    for _ in range(10):
+      self._rx(wheel_packer.make_can_msg_safety("WHEEL_SPEED", self.MAIN_BUS, {
+        "WHEELSPEED_FL": speed_kph,
+        "WHEELSPEED_FR": speed_kph,
+        "WHEELSPEED_BL": speed_kph,
+        "WHEELSPEED_BR": speed_kph,
+      }))
+    self._rx(self._angle_meas_msg(0.0))
+    self.safety.set_controls_allowed(True)
+    self.safety.set_desired_angle_last(0)
+    self.assertFalse(self._tx(self._angle_cmd_msg(3.1, True)))
+
+    controller = CamLkaCarController.__new__(CamLkaCarController)
+    controller.last_apply_angle = 0.0
+    controller.VM = self.VM
+    controller.CP = type("CP", (), {"wheelSpeedFactor": 0.66})()
+    state = type("State", (), {"out": type("Out", (), {
+      "steeringAngleDeg": 0.0, "vEgoRaw": speed, "vEgo": speed,
+    })()})()
+    actuators = type("Actuators", (), {"steeringAngleDeg": 14.0})()
+    safe_angle, limited = controller._compute_apply_angle(state, actuators, True)
+    self.assertTrue(limited)
+    self.assertTrue(self._tx(self._angle_cmd_msg(safe_angle, True)))
 
   def test_lateral_accel_limit(self):
     for speed in np.linspace(0, 40, 100):
@@ -170,6 +205,70 @@ class TestBydSafety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
 
         # Recover
         self.assertTrue(self._tx(self._angle_cmd_msg(0, True)))
+
+
+class TestBydCamLkaPedalGasSafety(common.SafetyTestBase):
+  DBC = "byd_general_pt"
+  SAFETY_MODEL = CarParams.SafetyModel.byd
+  SAFETY_PARAM = 7
+
+  def _drive_state_msg(self, raw_throttle=0, brake=False):
+    return self.packer.make_can_msg_safety("DRIVE_STATE", 0, {
+      "RAW_THROTTLE": raw_throttle,
+      "BRAKE_PRESSED": int(brake),
+    })
+
+  def _pedal_msg(self, gas=0.0, brake=0.0):
+    return self.packer.make_can_msg_safety("PEDAL", 0, {
+      "GAS_PEDAL": gas,
+      "BRAKE_PEDAL": brake,
+    })
+
+  def _acc_cmd_msg(self, accel):
+    return self.packer.make_can_msg_safety("ACC_CMD", 0, {
+      "ACCEL_CMD": accel,
+      "ACC_ON_1": 1,
+      "ACC_ON_2": 1,
+      "ACC_CONTROLLABLE_AND_ON": 1,
+      "ACC_REQ_NOT_STANDSTILL": 1,
+    })
+
+  def test_actuator_throttle_does_not_block_acc_cmd(self):
+    self.safety.set_controls_allowed(True)
+    self._rx(self._drive_state_msg(raw_throttle=5))
+    self._rx(self._pedal_msg(gas=0.0))
+    self.assertTrue(self._tx(self._acc_cmd_msg(accel=1)))
+
+  def test_physical_gas_blocks_acc_cmd_but_allows_inactive(self):
+    self.safety.set_controls_allowed(True)
+    self._rx(self._drive_state_msg(raw_throttle=0))
+    self._rx(self._pedal_msg(gas=0.01))  # one raw PEDAL unit, matching CarState threshold
+    self.assertFalse(self._tx(self._acc_cmd_msg(accel=1)))
+    self.assertTrue(self._tx(self._acc_cmd_msg(accel=0)))  # ACCEL_CMD raw inactive value 100
+
+  def test_drive_state_brake_still_disengages(self):
+    self.safety.set_controls_allowed(True)
+    self._rx(self._drive_state_msg(brake=True))
+    self.assertFalse(self.safety.get_controls_allowed())
+
+  def test_cam_lka_longitudinal_params_use_physical_pedal_gas(self):
+    for param in (1, 3, 7):
+      with self.subTest(param=param, case="actuator_throttle"):
+        self.safety.set_safety_hooks(self.SAFETY_MODEL, param)
+        self.safety.init_tests()
+        self.safety.set_controls_allowed(True)
+        self._rx(self._drive_state_msg(raw_throttle=5))
+        self._rx(self._pedal_msg(gas=0.0))
+        self.assertTrue(self._tx(self._acc_cmd_msg(accel=1)))
+
+      with self.subTest(param=param, case="physical_gas"):
+        self.safety.set_safety_hooks(self.SAFETY_MODEL, param)
+        self.safety.init_tests()
+        self.safety.set_controls_allowed(True)
+        self._rx(self._drive_state_msg(raw_throttle=0))
+        self._rx(self._pedal_msg(gas=0.01))
+        self.assertFalse(self._tx(self._acc_cmd_msg(accel=1)))
+        self.assertTrue(self._tx(self._acc_cmd_msg(accel=0)))
 
 
 if __name__ == "__main__":

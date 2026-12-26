@@ -39,6 +39,17 @@ def lowpass_steer_cmd(
 # TODO: deprecate in favor of vehicle-model-based limiting
 #  (need to solve cars having different steering ratios, etc.)
 @dataclass
+class AngleRateLimit:
+  """Named rate-limit tables; indexable as (speed_bp, angle_v) for AngleSteeringLimits."""
+
+  speed_bp: list[float]
+  angle_v: list[float]
+
+  def __getitem__(self, i):
+    return (self.speed_bp, self.angle_v)[i]
+
+
+@dataclass
 class AngleSteeringLimits:
   # uses apply_std_steer_angle_limits
   STEER_ANGLE_MAX: float
