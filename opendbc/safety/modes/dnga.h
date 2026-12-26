@@ -2,18 +2,10 @@
 
 #include "opendbc/safety/declarations.h"
 
-static uint32_t dnga_get_wheelspeed_raw(const CANPacket_t *msg)
+static uint32_t dnga_get_wheelspeed_f_raw(const CANPacket_t *msg)
 {
-  uint32_t wheelspeed_raw;
-
-  /* WHEEL_SPEED.WHEELSPEED_F: 7|24@0+ (little-endian) */
-  wheelspeed_raw =
-    ((uint32_t)((msg->data[0] >> 7U) & 0x1U)) |
-    ((uint32_t)(msg->data[1]) << 1U) |
-    ((uint32_t)(msg->data[2]) << 9U) |
-    ((uint32_t)(msg->data[3] & 0x7FU) << 17U);
-
-  return wheelspeed_raw;
+  /* WHEELSPEED_F 7|24@0+ (motorola): payload packs into bytes 0..2 on this platform. */
+  return ((uint32_t)msg->data[0] << 16U) | ((uint32_t)msg->data[1] << 8U) | (uint32_t)msg->data[2];
 }
 
 static uint32_t dnga_get_acc_cmd_raw(const CANPacket_t *msg)
@@ -37,21 +29,35 @@ static bool dnga_get_bit_bool(const CANPacket_t *msg, uint32_t bit_index)
   return bit_is_set;
 }
 
+#define DNGA_PCM_BUTTONS        520U
+#define DNGA_PCM_BUTTONS_HYBRID 519U
+
+static void dnga_handle_pcm_buttons(const CANPacket_t *msg)
+{
+  const bool res_plus = dnga_get_bit_bool(msg, 6U);
+  const bool set_minus = dnga_get_bit_bool(msg, 5U);
+  const bool cancel = dnga_get_bit_bool(msg, 4U);
+
+  // Match CarState buttonEnable: enable on falling edge of RES+/SET- (accel/decel cruise).
+  if ((safety.dnga_prev_res_plus && !res_plus) || (safety.dnga_prev_set_minus && !set_minus)) {
+    enter_controls();
+  }
+  if (cancel) {
+    exit_controls();
+  }
+
+  safety.dnga_prev_res_plus = res_plus;
+  safety.dnga_prev_set_minus = set_minus;
+}
+
 static void dnga_rx_hook(const CANPacket_t *msg)
 {
-  /* TODO / SUGGESTED SAFETY CHECK:
-   *   controls_allowed is currently forced true on every RX packet.
-   *   In a more typical openpilot safety model, controls_allowed should be
-   *   gated by real engagement state and cleared on disengage / faults /
-   *   driver override. Preserved exactly here to avoid logic changes.
-   */
-  enter_controls();
-
   if (msg->addr == 416U) {
-    uint32_t wheelspeed_raw;
-
-    wheelspeed_raw = dnga_get_wheelspeed_raw(msg);
-    safety.vehicle_moving = (wheelspeed_raw != 0U);
+    const uint32_t wheelspeed_raw = dnga_get_wheelspeed_f_raw(msg);
+    const float wheelspeed_kph = (float)wheelspeed_raw * 0.00001f;
+    /* Match CarState standstill (vEgoRaw < 0.01): vEgoRaw = WHEELSPEED_F * KPH_TO_MS * wheelSpeedFactor (MYVI 1.31). */
+    const float v_ego_est = wheelspeed_kph * KPH_TO_MS * 1.31f;
+    safety.vehicle_moving = v_ego_est >= 0.01f;
 
   } else {
     /* no action */
@@ -81,6 +87,12 @@ static void dnga_rx_hook(const CANPacket_t *msg)
      *   actuation when the driver is pressing the brake.
      *   This is a common immediate override/disengage condition.
      */
+  } else {
+    /* no action */
+  }
+
+  if ((msg->bus == 0U) && ((msg->addr == DNGA_PCM_BUTTONS) || (msg->addr == DNGA_PCM_BUTTONS_HYBRID))) {
+    dnga_handle_pcm_buttons(msg);
   } else {
     /* no action */
   }
@@ -281,13 +293,15 @@ static safety_config dnga_init(uint16_t param)
   static const RxCheck dnga_rx_checks[] = {
     /* Wheel speed (used for vehicle_moving and for lag bookkeeping). */
     {.msg = {{416, 0, 8, 50U, .ignore_checksum = true, .ignore_counter = true, .max_counter = 0U, .ignore_quality_flag = true}, {0}, {0}}},
+    /* PCM stalk buttons — gas/non-hybrid (520) vs hybrid (519); one slot, either bus message satisfies liveness. */
+    {.msg = {{DNGA_PCM_BUTTONS, 0, 6, 30U, .ignore_checksum = true, .ignore_counter = true, .max_counter = 15U, .ignore_quality_flag = true},
+             {DNGA_PCM_BUTTONS_HYBRID, 0, 6, 30U, .ignore_checksum = true, .ignore_counter = true, .max_counter = 15U, .ignore_quality_flag = true},
+             {0}}},
     /* Gas pressed signal (carstate.py: gasPressed = not bool(GAS_PEDAL_2.GAS_PEDAL_STEP)). */
     {.msg = {{399, 0, 8, 60U, .ignore_checksum = true, .ignore_counter = true, .max_counter = 0U, .ignore_quality_flag = true}, {0}, {0}}},
     /* Brake pressed. */
     {.msg = {{161, 0, 8, 100U, .ignore_checksum = true, .ignore_counter = true, .max_counter = 0U, .ignore_quality_flag = true}, {0}, {0}}},
     /* Cruise engagement. */
-    {.msg = {{627, 2, 8, 20U, .ignore_checksum = true, .ignore_counter = true, .max_counter = 0U, .ignore_quality_flag = true}, {0}, {0}}},
-    {.msg = {{625, 2, 8, 20U, .ignore_checksum = true, .ignore_counter = true, .max_counter = 0U, .ignore_quality_flag = true}, {0}, {0}}},
   };
   SAFETY_UNUSED(param);
 
@@ -296,7 +310,7 @@ static safety_config dnga_init(uint16_t param)
    *   that requires valid engagement before actuation.
    *   Preserved exactly here to avoid logic changes.
    */
-  enter_controls();
+  exit_controls();
 
   return BUILD_SAFETY_CFG(dnga_rx_checks, DNGA_TX_MSGS);
 }

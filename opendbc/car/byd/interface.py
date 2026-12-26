@@ -115,10 +115,19 @@ class CarInterface(CarInterfaceBase):
     super().__init__(CP)
 
   def update(self, can_packets):
-    if not self.CP.openpilotLongitudinalControl:
+    if not self.CP.openpilotLongitudinalControl and can_packets:
       bus = CANBUS.cam_bus if self.CP.carFingerprint in BYD_ATTO_STYLE_PLATFORMS else CANBUS.main_bus
-      for _, frames in can_packets:
-        for addr, dat, src in frames:
-          if addr == 0x3B0 and src == bus and len(dat) >= 8 and not dat[0] & 0x18:
-            self.CS.sng_pcm_idle = bytes(dat)
+      if isinstance(can_packets[0], int):
+        _ts, frames = can_packets
+      else:
+        frames = can_packets
+      for msg in frames:
+        if hasattr(msg, "address"):
+          addr, dat, src = msg.address, msg.dat, msg.src
+        elif isinstance(msg, (tuple, list)) and len(msg) >= 3:
+          addr, dat, src = msg[0], msg[1], msg[2]
+        else:
+          continue
+        if addr == 0x3B0 and src == bus and len(dat) >= 8 and not dat[0] & 0x18:
+          self.CS.sng_pcm_idle = bytes(dat)
     return super().update(can_packets)

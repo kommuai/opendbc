@@ -366,6 +366,16 @@ typedef struct {
   bool chery_tiggo22_acc_latched;
   uint8_t chery_tiggo22_set_speed;
   uint8_t chery_tiggo22_distance_bar;
+  uint16_t chery_ws_fl_raw;
+  uint16_t chery_ws_fr_raw;
+  uint16_t chery_ws_bl_raw;
+  uint16_t chery_ws_br_raw;
+
+  bool dnga_prev_res_plus;
+  bool dnga_prev_set_minus;
+
+  bool byd_drive_brake_pressed;
+  bool byd_pedal_brake_pressed;
 } SafetyState;
 
 typedef struct {

@@ -26,12 +26,15 @@ static void byd_rx_hook(const CANPacket_t *msg) {
     // DRIVE_STATE.RAW_THROTTLE can include actuator throttle, so it must not suppress ACC_CMD.
     if (safety.byd_pedal_gas && (addr == 834)) {
       safety.gas_pressed = msg->data[0] > 0U;  // PEDAL.GAS_PEDAL, 0.01 units
+      safety.byd_pedal_brake_pressed = msg->data[1] > 1U;  // PEDAL.BRAKE_PEDAL > 0.01 (scale 0.01)
+      safety.brake_pressed = safety.byd_drive_brake_pressed || safety.byd_pedal_brake_pressed;
     }
     if (addr == 578) {
       if (!safety.byd_pedal_gas) {
         safety.gas_pressed = ((msg->data[3] & 0x7FU) > 0U);  // DRIVE_STATE.RAW_THROTTLE
       }
-      safety.brake_pressed = ((msg->data[4] >> 5U) & 1U) != 0U;  // DRIVE_STATE.BRAKE_PRESSED
+      safety.byd_drive_brake_pressed = ((msg->data[4] >> 5U) & 1U) != 0U;
+      safety.brake_pressed = safety.byd_drive_brake_pressed || (safety.byd_pedal_gas && safety.byd_pedal_brake_pressed);
     }
 
     if (safety.byd_sealion8_dmi && (addr == 290)) {
@@ -44,12 +47,13 @@ static void byd_rx_hook(const CANPacket_t *msg) {
       safety.vehicle_moving = speed > 0.0f;
       UPDATE_VEHICLE_SPEED(speed);
     } else if (!safety.byd_sealion8_dmi && (addr == 496)) {
-      // WHEEL_SPEED is 12-bit per wheel. Average the two driven-axle samples used by master.
-      uint16_t fl_raw = (uint16_t)(((msg->data[1] & 0x0FU) << 8U) | msg->data[0]);
-      uint16_t bl_raw = (uint16_t)(((msg->data[3] & 0x0FU) << 8U) | msg->data[2]);
-      float fl_ms = ((float)fl_raw) * 0.1f * (1.0f / 3.6f);
-      float bl_ms = ((float)bl_raw) * 0.1f * (1.0f / 3.6f);
-      float speed = (fl_ms + bl_ms) * 0.5f;
+      // WHEEL_SPEED: 12-bit packed wheel speeds @1+ (match dbc 0|12, 16|12, 28|12, 40|12).
+      const uint64_t bits = GET_BYTES_64_LE(msg, 0, 8);
+      const uint16_t fl_raw = (uint16_t)(bits & 0xFFFU);
+      const uint16_t fr_raw = (uint16_t)((bits >> 16) & 0xFFFU);
+      const uint16_t bl_raw = (uint16_t)((bits >> 28) & 0xFFFU);
+      const uint16_t br_raw = (uint16_t)((bits >> 40) & 0xFFFU);
+      const float speed = ((float)fl_raw + (float)fr_raw + (float)bl_raw + (float)br_raw) * 0.1f * (1.0f / 3.6f) * 0.25f;
       safety.vehicle_moving = speed > 0.1f;
       UPDATE_VEHICLE_SPEED(speed);
     } else {
@@ -115,7 +119,7 @@ static void byd_rx_hook(const CANPacket_t *msg) {
     }
   }
 
-  if (safety.byd_relax_controls) {
+  if (safety.byd_relax_controls && safety.byd_cruise_engaged) {
     enter_controls();
   }
 }
@@ -132,8 +136,12 @@ static bool byd_tx_hook(const CANPacket_t *msg) {
     bool dec_distance_pressed = (msg->data[1] & 0x80U) != 0U;
     bool inc_distance_pressed = (msg->data[2] & 0x01U) != 0U;
     bool acc_on_pressed = ((msg->data[2] >> 3U) & 1U) != 0U;
+    // Stock-long Kommu (Seal/Sealion7/Shark): ACC_ON_BTN is the cruise-cancel path in send_buttons().
+    const bool cancel_only = acc_on_pressed && !set_pressed && !res_pressed && !lkas_pressed &&
+                             !dec_distance_pressed && !inc_distance_pressed;
     violation = set_pressed || res_pressed || lkas_pressed || dec_distance_pressed || inc_distance_pressed ||
-                (acc_on_pressed && !safety.byd_cruise_engaged);
+                (acc_on_pressed && !safety.byd_cruise_engaged &&
+                 !(safety.byd_stock_long && cancel_only));
   } else if (safety.byd_mpc_lka_engage && (bus == 0) && (addr == (int)BYD_ACC_MPC_STATE)) {
     static const TorqueSteeringLimits BYD_MPC_LKA_STEERING_LIMITS = {
       .max_torque = 300,
@@ -278,6 +286,7 @@ static safety_config byd_init(uint16_t param) {
     };
     safety.byd_alt_engage = true;
     safety.byd_steering_torque_spoof = true;
+    safety.byd_pedal_gas = true;
     safety.byd_relax_controls = true;
     safety.byd_stock_long = true;
     cfg = BUILD_SAFETY_CFG(byd_rx_checks_alt, BYD_TX_MSGS_STOCK_LONG);

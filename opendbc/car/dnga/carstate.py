@@ -190,9 +190,15 @@ class CarState(CarStateBase):
 
     prev_distance_button = self.distance_button
     self.distance_button = cp.vl["BUTTONS"]["DISTANCE_BTN"]
-    ret.buttonEvents = create_button_events(self.distance_button, prev_distance_button, {1: ButtonType.gapAdjustCruise})
+    prev_plus_button = self.is_plus_btn_latch
+    prev_minus_button = self.is_minus_btn_latch
 
     minus_button, plus_button, hybrid_cancel = self._read_cruise_buttons(cp)
+    ret.buttonEvents = [
+      *create_button_events(self.distance_button, prev_distance_button, {1: ButtonType.gapAdjustCruise}),
+      *create_button_events(int(plus_button), int(prev_plus_button), {1: ButtonType.accelCruise}),
+      *create_button_events(int(minus_button), int(prev_minus_button), {1: ButtonType.decelCruise}),
+    ]
 
     self._handle_cruise_speed_buttons(plus_button, minus_button)
     self._handle_cruise_latch_activation(plus_button, minus_button, ret.vEgoCluster)

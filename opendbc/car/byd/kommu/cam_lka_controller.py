@@ -326,7 +326,9 @@ class CarController(CarControllerBase):
         )
 
     if pcm_cancel_cmd:
-      can_sends.append(send_buttons(self.packer, 0, 1, self.button_send_bus))
+      # OP-long uses ACC_CMD for cancel; ACC_ON_BTN on PCM is blocked when cruise is disengaged.
+      if not (self.CP.carFingerprint in BYD_OP_LONG_PLATFORMS and self.CP.openpilotLongitudinalControl):
+        can_sends.append(send_buttons(self.packer, 0, 1, self.button_send_bus))
 
     new_actuators = actuators.as_builder()
     new_actuators.steeringAngleDeg = apply_angle

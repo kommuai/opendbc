@@ -246,11 +246,17 @@ class CarState(CarStateBase):
     # Some Proton signals may be missing after startup, so math.nan avoids false timeout errors.
     signals = [
       ("ADAS_LEAD_DETECT", math.nan),
-      ("ACC_CMD", 50),
-      ("ADAS_LKAS", 50),
+      ("ACC_CMD", math.nan),
+      ("ADAS_LKAS", math.nan),
       ("LKAS", math.nan),
       ("FCW", math.nan),
       ("PCM_BUTTONS", math.nan),
     ]
 
-    return CANParser(DBC[CP.carFingerprint]["pt"], signals, CANBUS.cam_bus)
+    parser = CANParser(DBC[CP.carFingerprint]["pt"], signals, CANBUS.cam_bus)
+    # Use panda safety CRC for ACC/LKAS; stock DBC CHECKSUM field does not match logged buses.
+    for addr in (0x1A1, 0x1B0):
+      if addr in parser.message_states:
+        parser.message_states[addr].ignore_checksum = True
+        parser.message_states[addr].ignore_counter = True
+    return parser

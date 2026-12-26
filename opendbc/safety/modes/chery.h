@@ -24,7 +24,12 @@
 // sees pinned "driver-on-wheel" torque values.
 #define CHERY_EPS            0x1D3U  // DRIVER_TORQUE, STEERING_ANGLE — spoofed on bus 2
 #define CHERY_WHEELSPEED_2   0x313U  // 787 — WHEEL_FL / WHEEL_FR for standstill pre-arm
+#define CHERY_WHEELSPEED_1   0x316U  // 790 — WHEEL_BL / WHEEL_BR
 #define CHERY_ICAUR_WHEELSPEED_A 0x222U  // 546 — iCaur FL/FR on PT bus 0
+#define CHERY_GAS              0xFAU    // GAS_PEDAL_PRESSURE (Omoda / Tiggo PT)
+#define CHERY_OMODA_BRAKE      0x2E9U   // Omoda/Tiggo brake pressure
+#define CHERY_OMODA_BRAKE_RAW_MIN 5U
+#define CHERY_OMODA_BRAKE_RAW_MAX 0x35U
 
 static void chery_rx_hook(const CANPacket_t *msg) {
   // Tiggo 8 Pro 2022-24: match CarState — ACC enable is LKA_STATUS (0x3A5) on PT.
@@ -70,11 +75,23 @@ static void chery_rx_hook(const CANPacket_t *msg) {
     }
   }
 
-  // Jaecoo/Omoda: WHEEL_FL 7|16@0+ and WHEEL_FR 23|16@0+, scale 0.01 kph.
-  if (!safety_setup.chery_icaur_safety && (msg->addr == CHERY_WHEELSPEED_2) && (msg->bus == 0U) && (GET_LEN(msg) >= 4U)) {
-    const uint16_t fl = (uint16_t)(((uint16_t)msg->data[0] << 8U) | msg->data[1]);
-    const uint16_t fr = (uint16_t)(((uint16_t)msg->data[2] << 8U) | msg->data[3]);
-    safety.chery_vehicle_stopped = (fl < 100U) && (fr < 100U);  // < 1 kph
+  if (!safety_setup.chery_icaur_safety && (msg->bus == 0U) && (GET_LEN(msg) >= 4U)) {
+    if (msg->addr == CHERY_WHEELSPEED_2) {
+      safety.chery_ws_fl_raw = (uint16_t)(((uint16_t)msg->data[0] << 8U) | msg->data[1]);
+      safety.chery_ws_fr_raw = (uint16_t)(((uint16_t)msg->data[2] << 8U) | msg->data[3]);
+      safety.chery_vehicle_stopped = (safety.chery_ws_fl_raw < 100U) && (safety.chery_ws_fr_raw < 100U);  // < 1 kph
+    } else if (msg->addr == CHERY_WHEELSPEED_1) {
+      safety.chery_ws_bl_raw = (uint16_t)(((uint16_t)msg->data[0] << 8U) | msg->data[1]);
+      safety.chery_ws_br_raw = (uint16_t)(((uint16_t)msg->data[2] << 8U) | msg->data[3]);
+    } else {
+      /* no action */
+    }
+    if ((msg->addr == CHERY_WHEELSPEED_2) || (msg->addr == CHERY_WHEELSPEED_1)) {
+      const float speed = ((float)safety.chery_ws_fl_raw + (float)safety.chery_ws_fr_raw +
+                           (float)safety.chery_ws_bl_raw + (float)safety.chery_ws_br_raw) * 0.01f * KPH_TO_MS * 0.25f;
+      safety.vehicle_moving = speed > (0.01f / 0.832f);
+      UPDATE_VEHICLE_SPEED(speed);
+    }
   }
 
   // iCaur: ICAUR_WHEELSPEED_A 0x222 — 13-bit motorola FL/FR (byteN + top5 of byteN+1).
@@ -82,6 +99,26 @@ static void chery_rx_hook(const CANPacket_t *msg) {
     const uint16_t fl = ((uint16_t)msg->data[0] << 5U) | ((uint16_t)msg->data[1] >> 3U);
     const uint16_t fr = ((uint16_t)msg->data[2] << 5U) | ((uint16_t)msg->data[3] >> 3U);
     safety.chery_vehicle_stopped = (fl < 480U) && (fr < 480U);  // ~ old 8-bit byte < 15
+  }
+
+  if ((msg->bus == 0U) && (GET_LEN(msg) >= 7U) && (msg->addr == CHERY_GAS) &&
+      (safety_setup.chery_omoda_safety || safety_setup.chery_tiggo22_safety)) {
+    // chery_general_pt.dbc: Tiggo/Omoda 0xFA byte6 bits 5-0, scale 0.01 — match carstate > 0.01.
+    safety.gas_pressed = ((msg->data[6] & 0x3FU) > 1U);
+  }
+
+  if ((msg->bus == 0U) && (GET_LEN(msg) >= 3U) && (msg->addr == CHERY_OMODA_BRAKE) &&
+      (safety_setup.chery_omoda_safety || safety_setup.chery_tiggo22_safety)) {
+  // BRAKE_PRESSURE 16|8@1+ -> byte 2 raw; same thresholds as carstate OMODA_BRAKE_*.
+    const uint8_t brake_raw = msg->data[2];
+    safety.brake_pressed = (brake_raw > CHERY_OMODA_BRAKE_RAW_MIN) && (brake_raw <= CHERY_OMODA_BRAKE_RAW_MAX);
+  }
+
+  // PT EPS (0x1D3): mirror DBC STEERING_ANGLE (0.1, -780.1) for angle carstate tests.
+  if ((msg->addr == CHERY_EPS) && (msg->bus == 0U) && (GET_LEN(msg) >= 3U)) {
+    const uint16_t angle_raw = (uint16_t)((GET_BYTES_BE(msg, 0, 2) >> 2) & 0x3FFFU);
+    const int angle_meas_new = (int)angle_raw - 7801;  // STEERING_ANGLE scale 0.1, offset -780.1
+    update_sample(&safety.angle_meas, angle_meas_new);
   }
 }
 
@@ -97,6 +134,10 @@ static safety_config chery_init(uint16_t param) {
   static const RxCheck chery_rx_checks_omoda[] = {
     {.msg = {{CHERY_HUD, 0U, 8U, 20U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
     {.msg = {{CHERY_WHEELSPEED_2, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
+    {.msg = {{CHERY_WHEELSPEED_1, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
+    {.msg = {{CHERY_EPS, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
+    {.msg = {{CHERY_GAS, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
+    {.msg = {{CHERY_OMODA_BRAKE, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
   };
   static const RxCheck chery_rx_checks_icaur[] = {
     {.msg = {{CHERY_HUD, 2U, 8U, 20U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
@@ -107,6 +148,9 @@ static safety_config chery_init(uint16_t param) {
     {.msg = {{CHERY_LKA_STATUS, 0U, 8U, 20U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
     {.msg = {{CHERY_TIGGO22_METER, 0U, 8U, 20U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
     {.msg = {{CHERY_WHEELSPEED_2, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
+    {.msg = {{CHERY_WHEELSPEED_1, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
+    {.msg = {{CHERY_GAS, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
+    {.msg = {{CHERY_OMODA_BRAKE, 0U, 8U, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
   };
   static const CanMsg CHERY_TX_MSGS[] = {
     {CHERY_LANE_KEEP, 0, 8, .check_relay = false},

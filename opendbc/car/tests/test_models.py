@@ -36,6 +36,8 @@ ANGLE_DEG_TO_CAN = {
   "toyota": 17.452007,
   "nissan": 100,
   "psa": 10,
+  "byd": 10,
+  "chery": 10,
 }
 
 NUM_JOBS = int(os.environ.get("NUM_JOBS", "1"))
@@ -402,6 +404,8 @@ class TestCarModelBase(unittest.TestCase):
         packet = libsafety_py.make_CANPacket(msg.address, msg.src % 4, msg.dat)
         ret = self.safety.safety_rx_hook(packet)
         self.assertEqual(1, ret, f"safety RX failed ({ret=}): {(msg.address, msg.src % 4)}")
+
+      self.safety.safety_tick()
 
       if idx == 0:
         CS_prev = CS

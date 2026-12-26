@@ -271,8 +271,12 @@ class CarController(CarControllerBase):
         self.tiggo22_lk_counter = (self.tiggo22_lk_counter + 1) % 16
       else:
         self.apply_torque_last = 0
+        can_sends.append(cherycan.create_tiggo22_lane_keep_command(
+          self.packer, 0, False, self.tiggo22_lk_counter, CANBUS.main_bus,
+        ))
+        self.tiggo22_lk_counter = (self.tiggo22_lk_counter + 1) % 16
 
-    if CC.enabled and self.frame % HUD_STEP == 0:
+    if self.frame % HUD_STEP == 0:
       can_sends.append(cherycan.create_steer_status_spoof(
         self.packer, self.steer_status_counter, CS.cam_steer_status, CANBUS.main_bus,
       ))

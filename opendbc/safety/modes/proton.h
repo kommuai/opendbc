@@ -72,13 +72,21 @@ static void proton_rx_hook(const CANPacket_t *msg) {
   const int addr = (int)msg->addr;
 
   if ((bus == 0) && (addr == (int)PROTON_GAS_PEDAL)) {
-    safety.gas_pressed = (msg->data[2] > 0U);
+    // Match carstate: GAS_PEDAL.APPS_1 > 0.01 (scale 0.004).
+    safety.gas_pressed = (msg->data[2] > 2U);
   }
   if ((bus == 0) && (addr == (int)PROTON_PARKING_BRAKE)) {
     safety.brake_pressed = GET_BIT(msg, 1U);  // PARKING_BRAKE.BRAKE_PRESSED
   }
 
-  safety.vehicle_moving = true;
+  if ((bus == 0) && (addr == (int)PROTON_WHEEL_SPEED) && (GET_LEN(msg) >= 4U)) {
+    // WHEELSPEED_F/B 7|16@0+ and 23|16@0+ (kph); match carstate parse_wheel_speeds + standstill vEgoRaw < 0.01.
+    const uint16_t wf = (uint16_t)(((uint16_t)msg->data[0] << 8U) | msg->data[1]);
+    const uint16_t wb = (uint16_t)(((uint16_t)msg->data[2] << 8U) | msg->data[3]);
+    const float speed = ((float)wf + (float)wf + (float)wb + (float)wb) * 0.007f * KPH_TO_MS * 0.25f;
+    safety.vehicle_moving = speed >= 0.01f;
+    UPDATE_VEHICLE_SPEED(speed);
+  }
 
   // Driver input path for enable/cancel semantics.
   if ((bus == 0) && (addr == (int)PROTON_ACC_BUTTONS)) {
@@ -205,8 +213,8 @@ static safety_config proton_init(uint16_t param) {
 
   static const RxCheck proton_rx_checks[] = {
     // Core control path.
-    {.msg = {{PROTON_ACC_CMD, 2, 8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, {0}, {0}}},
-    {.msg = {{PROTON_ADAS_LKAS, 2, 8, 50U, .max_counter = 15U, .ignore_quality_flag = true}, {0}, {0}}},
+    {.msg = {{PROTON_ACC_CMD, 2, 8, 40U, .max_counter = 15U, .ignore_quality_flag = true}, {0}, {0}}},
+    {.msg = {{PROTON_ADAS_LKAS, 2, 8, 40U, .max_counter = 15U, .ignore_quality_flag = true}, {0}, {0}}},
 
     // Button frames can be irregular; use the openpilot 1.0 minimum liveness frequency (1 s timeout).
     {.msg = {{PROTON_ACC_BUTTONS, 0, 8, 10U, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},

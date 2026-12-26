@@ -55,9 +55,17 @@ class TestDngaSafety(unittest.TestCase):
     data[3] = (0 - pump) & 0xFF
     return libsafety_py.make_CANPacket(625, 0, bytes(data))
 
+  def _pcm_buttons(self, *, res_plus: bool, set_minus: bool):
+    return self.packer.make_can_msg_safety("PCM_BUTTONS", 0, {
+      "RES_PLUS": res_plus,
+      "SET_MINUS": set_minus,
+      "CANCEL": 0,
+    })
+
   def test_rx_sets_controls_allowed(self):
     self.safety.set_controls_allowed(False)
-    self._rx(self._wheel_speed(0.0))
+    self._rx(self._pcm_buttons(res_plus=True, set_minus=False))
+    self._rx(self._pcm_buttons(res_plus=False, set_minus=False))
     self.assertTrue(self.safety.get_controls_allowed())
 
   def test_rx_vehicle_moving(self):
