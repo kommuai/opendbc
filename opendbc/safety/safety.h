@@ -33,10 +33,11 @@
 #include "opendbc/safety/modes/body.h"
 #include "opendbc/safety/modes/psa.h"
 #include "opendbc/safety/modes/byd.h"
+#include "opendbc/safety/modes/hyundai_canfd.h"
 #include "opendbc/safety/modes/dnga.h"
 #include "opendbc/safety/modes/proton.h"
 #include "opendbc/safety/modes/chery.h"
-#include "opendbc/safety/modes/hyundai_canfd.h"
+#include "opendbc/safety/modes/perodua_qve.h"
 
 static bool GET_BIT(const CANPacket_t *msg, uint32_t b) {
   return ((msg->data[b / 8U] >> (b % 8U)) & 0x1U) != 0U;
@@ -371,6 +372,7 @@ static const safety_hook_config safety_hook_registry[] = {
   {SAFETY_DNGA, &dnga_hooks},
   {SAFETY_PROTON, &proton_hooks},
   {SAFETY_CHERY, &chery_hooks},
+  {SAFETY_PERODUA_QVE, &perodua_qve_hooks},
 };
 
 static int set_hooks_copy(uint16_t mode, uint16_t param) {

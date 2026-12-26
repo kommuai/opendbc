@@ -20,8 +20,12 @@ from opendbc.car.geely.values import CAR as GEELY
 from opendbc.car.proton.values import CAR as PROTON
 from opendbc.car.dnga.values import CAR as DNGA
 from opendbc.car.chery.values import CAR as CHERY
+from opendbc.car.perodua_qve.values import CAR as PERODUA_QVE
 
-Platform = BODY | BYD | CHRYSLER | FORD | GM | HONDA | HYUNDAI | MAZDA | MOCK | MG | NISSAN | PSA | RIVIAN | SUBARU | TESLA | TOYOTA | VOLKSWAGEN | GEELY | DNGA | CHERY
+Platform = (
+  BODY | BYD | CHRYSLER | FORD | GM | HONDA | HYUNDAI | MAZDA | MOCK | MG | NISSAN | PSA | RIVIAN | SUBARU | TESLA |
+  TOYOTA | VOLKSWAGEN | GEELY | PROTON | DNGA | CHERY | PERODUA_QVE
+)
 BRANDS = get_args(Platform)
 
 PLATFORMS: dict[str, Platform] = {str(platform): platform for brand in BRANDS for platform in brand}
