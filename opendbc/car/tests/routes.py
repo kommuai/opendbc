@@ -387,6 +387,8 @@ routes = [
   CarTestRoute("2e68344ebb644046/2026-11-20--03-45-11", PROTON.PROTON_S70, segment=22),
   CarTestRoute("9da1d7b5b46172c1/2026-12-07--02-55-39", PROTON.PROTON_X90, segment=0),
   CarTestRoute(f"{_GOLDEN}/2026-07-02--05-56-42", CHERY.CHERY_OMODA_5, segment=0),
+  # Tiggo 8 22-24: seg 3 = disengaged CAN/CarState regression (manual driving, no OP TX in log).
+  # Add a second CarTestRoute on the same platform when a fleet rlog has selfdrive active + sendcan.
   CarTestRoute("ba4119b3458fd534/2026-11-20--03-37-26", CHERY.CHERY_TIGGO_8_PRO_2022_2024, segment=3),
 
   CarTestRoute("bc095dc92e101734/000000db--ee9fe46e57", RIVIAN.RIVIAN_R1),
