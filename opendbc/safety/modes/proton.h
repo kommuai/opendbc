@@ -13,7 +13,7 @@
 #define PROTON_STEERING_TORQUE 0x150U  // 336
 #define PROTON_MAX_STEER_SEEN  599
 
-#define PROTON_ACC_TX_BLOCK_MAX 3U
+#define PROTON_TX_BLOCK_FRAMES 3U
 // ~100 ms at nominal 50 Hz ACC_CMD before treating stock cruise as disengaged (avoids brief bus glitches).
 #define PROTON_PCM_DISENGAGE_FRAMES 5U
 
@@ -22,17 +22,17 @@
 #define PROTON_SAFETY_PARAM_IGNORE_IGNITION_LINE 2U
 
 static uint8_t proton_get_counter(const CANPacket_t *msg) {
-  uint8_t counter = 0U;
   if (msg->addr == PROTON_ACC_CMD) {
-    counter = msg->data[5] & 0xFU;
-  } else if (msg->addr == PROTON_ADAS_LKAS) {
-    counter = msg->data[6] & 0xFU;
-  } else if (msg->addr == PROTON_PCM_BUTTONS) {
-    counter = msg->data[6] & 0xFU;
-  } else {
-    /* no action */
+    return msg->data[5] & 0xFU;
   }
-  return counter;
+  if (msg->addr == PROTON_ACC_BUTTONS) {
+    return msg->data[6] >> 4U;
+  }
+  if ((msg->addr == PROTON_ADAS_LKAS) || (msg->addr == PROTON_PCM_BUTTONS) ||
+      (msg->addr == PROTON_WHEEL_SPEED)) {
+    return msg->data[6] & 0xFU;
+  }
+  return 0U;
 }
 
 static uint32_t proton_get_checksum(const CANPacket_t *msg) {
@@ -80,7 +80,7 @@ static void proton_rx_hook(const CANPacket_t *msg) {
   }
 
   if ((bus == 0) && (addr == (int)PROTON_WHEEL_SPEED) && (GET_LEN(msg) >= 4U)) {
-    // WHEELSPEED_F/B 7|16@0+ and 23|16@0+ (kph); match carstate parse_wheel_speeds + standstill vEgoRaw < 0.01.
+    // Match carstate parse_wheel_speeds and standstill vEgoRaw < 0.01.
     const uint16_t wf = (uint16_t)(((uint16_t)msg->data[0] << 8U) | msg->data[1]);
     const uint16_t wb = (uint16_t)(((uint16_t)msg->data[2] << 8U) | msg->data[3]);
     const float speed = ((float)wf + (float)wf + (float)wb + (float)wb) * 0.007f * KPH_TO_MS * 0.25f;
@@ -129,64 +129,44 @@ static bool proton_tx_hook(const CANPacket_t *msg) {
   if (addr == (int)PROTON_ADAS_LKAS) {
     bool steer_req = GET_BIT(msg, 12U);    // LKAS_ENGAGED1
     bool line_active = GET_BIT(msg, 25U);  // LKAS_LINE_ACTIVE
-    if (steer_req != line_active) {
-      violation = true;
-    }
-
-    // When steer request is inactive, command must be zero.
     uint32_t steer_cmd = (GET_BYTES_LE(msg, 4, 2) >> 5) & 0x7FFU;  // STEER_CMD
-    if (!steer_req && (steer_cmd != 0U)) {
-      violation = true;
-    }
 
-    if (steer_cmd > (uint32_t)PROTON_MAX_STEER_SEEN) {
-      violation = true;
-    }
-
-    // After device sends LKAS, block camera LKA for one short step (stops both sources clashing).
-    safety.proton_lka_tx_block_frames = PROTON_ACC_TX_BLOCK_MAX;
-  }
-
-  if (addr == (int)PROTON_ACC_CMD) {
+    violation = (steer_req != line_active) || (!steer_req && (steer_cmd != 0U)) || (steer_cmd > (uint32_t)PROTON_MAX_STEER_SEEN);
+    if (!violation) { safety.proton_lka_tx_block_frames = PROTON_TX_BLOCK_FRAMES; }
+  } else if (addr == (int)PROTON_ACC_CMD) {
     bool acc_req = GET_BIT(msg, 36U);         // ACC_REQ
     bool cruise_disabled = GET_BIT(msg, 12U); // CRUISE_DISABLED
-
-    if (acc_req && cruise_disabled) {
-      violation = true;
-    }
-
-    // After device sends ACC_CMD, block camera ACC for one short step (stops both sources clashing).
-    safety.proton_acc_tx_block_frames = PROTON_ACC_TX_BLOCK_MAX;
-  }
-
-  if (addr == (int)PROTON_STEERING_TORQUE) {
-    safety.proton_tq_tx_block_frames = PROTON_ACC_TX_BLOCK_MAX;
+    violation = acc_req && cruise_disabled;
+    if (!violation) { safety.proton_acc_tx_block_frames = PROTON_TX_BLOCK_FRAMES; }
+  } else if (addr == (int)PROTON_ACC_BUTTONS) {
+    bool set_btn = GET_BIT(msg, 4U);    // SET_BUTTON
+    bool res_btn = GET_BIT(msg, 3U);    // RES_BUTTON
+    bool cancel_btn = GET_BIT(msg, 15U); // CRUISE_BTN
+    violation = set_btn || (res_btn && cancel_btn);
+  } else if (addr == (int)PROTON_STEERING_TORQUE) {
+    safety.proton_tq_tx_block_frames = PROTON_TX_BLOCK_FRAMES;
+  } else {
+    /* no action */
   }
 
   return !violation;
 }
 
+// Valid TX refreshes its window; when TX stops, stock forwarding resumes after the window expires.
 static bool proton_fwd_hook(int bus_num, int addr) {
   bool block = false;
 
   if (bus_num == 0) {
-    bool is_tq_msg = (addr == (int)PROTON_STEERING_TORQUE) && (safety.proton_tq_tx_block_frames > 0U);
-    if (is_tq_msg) {
+    block = (addr == (int)PROTON_STEERING_TORQUE) && (safety.proton_tq_tx_block_frames > 0U);
+    if (block) {
       safety.proton_tq_tx_block_frames--;
     }
-    block = is_tq_msg;
   } else if (bus_num == 2) {
-    // Block camera LKA only for the brief window after device LKAS transmit; then allow stock again.
-    bool is_lka_msg = (addr == (int)PROTON_ADAS_LKAS) && (safety.proton_lka_tx_block_frames > 0U);
-    if ((addr == (int)PROTON_ADAS_LKAS) && (safety.proton_lka_tx_block_frames > 0U)) {
-      safety.proton_lka_tx_block_frames--;
-    }
-    // Block camera ACC only for the brief window after device ACC_CMD transmit; then allow stock again.
-    bool is_acc_msg = (addr == (int)PROTON_ACC_CMD) && (safety.proton_acc_tx_block_frames > 0U);
-    if ((addr == (int)PROTON_ACC_CMD) && (safety.proton_acc_tx_block_frames > 0U)) {
-      safety.proton_acc_tx_block_frames--;
-    }
-    block = is_lka_msg || is_acc_msg;
+    bool block_lka = (addr == (int)PROTON_ADAS_LKAS) && (safety.proton_lka_tx_block_frames > 0U);
+    bool block_acc = (addr == (int)PROTON_ACC_CMD) && (safety.proton_acc_tx_block_frames > 0U);
+    if (block_lka) { safety.proton_lka_tx_block_frames--; }
+    if (block_acc) { safety.proton_acc_tx_block_frames--; }
+    block = block_lka || block_acc;
   } else {
     /* no action */
   }
@@ -216,14 +196,14 @@ static safety_config proton_init(uint16_t param) {
     {.msg = {{PROTON_ACC_CMD, 2, 8, 40U, .max_counter = 15U, .ignore_quality_flag = true}, {0}, {0}}},
     {.msg = {{PROTON_ADAS_LKAS, 2, 8, 40U, .max_counter = 15U, .ignore_quality_flag = true}, {0}, {0}}},
 
-    // Button frames can be irregular; use the openpilot 1.0 minimum liveness frequency (1 s timeout).
-    {.msg = {{PROTON_ACC_BUTTONS, 0, 8, 10U, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
+    // Button frames can be irregular; allow brief liveness gaps.
+    {.msg = {{PROTON_ACC_BUTTONS, 0, 8, 10U, .max_counter = 15U, .ignore_quality_flag = true}, {0}, {0}}},
     {.msg = {{PROTON_PCM_BUTTONS, 2, 8, 10U, .max_counter = 15U, .ignore_quality_flag = true}, {0}, {0}}},
 
     // Additional liveness anchors used by control state.
     {.msg = {{PROTON_GAS_PEDAL, 0, 8, 100U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
     {.msg = {{PROTON_PARKING_BRAKE, 0, 8, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
-    {.msg = {{PROTON_WHEEL_SPEED, 0, 8, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, {0}, {0}}},
+    {.msg = {{PROTON_WHEEL_SPEED, 0, 8, 50U, .ignore_checksum = true, .max_counter = 15U, .ignore_quality_flag = true}, {0}, {0}}},
   };
 
   return BUILD_SAFETY_CFG(proton_rx_checks, PROTON_TX_MSGS);
