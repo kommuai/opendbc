@@ -1,26 +1,9 @@
 #!/usr/bin/env python3
 import unittest
 from collections import defaultdict
-import sys
-import types
 from types import SimpleNamespace
 
 from opendbc.car import structs
-
-# The no-output controller test never calls SngHelper.lead_ready(), but importing
-# the controller imports cereal.messaging. Allow this focused unit test to run in
-# environments where the native msgq extension has not been built.
-try:
-  import cereal.messaging  # noqa: F401
-except ModuleNotFoundError as exc:
-  if exc.name not in ("cereal", "msgq.ipc_pyx"):
-    raise
-  cereal = types.ModuleType("cereal")
-  messaging = types.ModuleType("cereal.messaging")
-  messaging.SubMaster = lambda *_args, **_kwargs: None
-  cereal.messaging = messaging
-  sys.modules["cereal"] = cereal
-  sys.modules["cereal.messaging"] = messaging
 
 from opendbc.car import Bus
 from opendbc.car.byd.carcontroller_cam_lka import CarController

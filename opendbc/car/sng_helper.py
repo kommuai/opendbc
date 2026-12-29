@@ -19,15 +19,10 @@ class SngHelper:
     self.radar_sm = None
 
   def lead_ready(self):
-    try:
-      import cereal.messaging as messaging
-    except ModuleNotFoundError:
-      return False
+    from openpilot.cereal import messaging
 
     if self.radar_sm is None:
       self.radar_sm = messaging.SubMaster(["radarState"])
-    if self.radar_sm is None:
-      return False
     self.radar_sm.update(0)
     if (lead := self.radar_sm["radarState"].leadOne).present:
       self.lead_gap_at = None
