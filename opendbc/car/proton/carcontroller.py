@@ -47,7 +47,7 @@ class CarController(CarControllerBase):
 
   def _compute_steer(self, CC, CS):
     new_steer = round(CC.actuators.torque * self.params.STEER_MAX)
-    apply_steer = apply_driver_steer_torque_limits(new_steer, self.last_steer, CS.out.steeringTorque, self.params)
+    apply_steer = apply_driver_steer_torque_limits(new_steer, self.last_steer, self.params.driver_torque_for_limiter(CS.out.steeringTorque), self.params)
 
     steer_enabled = CC.latActive
     if not steer_enabled and self.prev_steer_enabled:

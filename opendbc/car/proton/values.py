@@ -126,15 +126,21 @@ PROTON_STEER_LIMITS = {
 class CarControllerParams:
   STEER_STEP = 1
   STEER_DRIVER_ALLOWANCE = 0
-  STEER_DRIVER_FACTOR = 30
+  # Shared limiter input scale for the curved Proton driver-torque mapping.
+  STEER_DRIVER_FACTOR = 30 / (1 << 10)
   STEER_DRIVER_MULTIPLIER = 1
 
   def __init__(self, CP):
     self.STEER_MAX = PROTON_STEER_LIMITS.get(CP.carFingerprint, 530)
-
     if CP.carFingerprint == CAR.PROTON_X90:
       self.STEER_DELTA_UP = 3
       self.STEER_DELTA_DOWN = 8
     else:
       self.STEER_DELTA_UP = 6
       self.STEER_DELTA_DOWN = 35
+
+  def driver_torque_for_limiter(self, driver_torque):
+    progress = min(abs(driver_torque) / 400, 1.0)
+    influence = progress ** 4 * (5.0 - 4.0 * progress)
+    torque = influence * self.STEER_MAX / self.STEER_DRIVER_FACTOR
+    return torque if driver_torque >= 0 else -torque
