@@ -1,4 +1,5 @@
 import copy
+import math
 
 from opendbc.car import structs
 from opendbc.can import CANDefine, CANParser
@@ -136,6 +137,8 @@ class CarState(CarStateBase):
       *create_button_events(self.btn_acc_set_reset, prev_btn_acc_set_reset, {1: ButtonType.decelCruise, 3: ButtonType.accelCruise}),
     ]
 
+    ret.leftBlindspot = bool(cp.vl["BSD_RADAR"]["LEFT_APPROACH"])
+    ret.rightBlindspot = bool(cp.vl["BSD_RADAR"]["RIGHT_APPROACH"])
     return ret
 
   @staticmethod
@@ -158,6 +161,7 @@ class CarState(CarStateBase):
       ("BCM", 20),
       ("METER_CLUSTER", 20),
       ("PCM_BUTTONS", 20),
+      ("BSD_RADAR", math.nan),
     ]
 
     if CP.flags & BydFlags.ACC_ON_ESC:
