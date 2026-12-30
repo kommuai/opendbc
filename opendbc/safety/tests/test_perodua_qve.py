@@ -5,7 +5,6 @@ from opendbc.car.structs import CarParams
 from opendbc.car.perodua_qve.values import (
   BUS2_ALWAYS_FORWARD,
   BUS2_FORWARD_RANGE,
-  PeroduaQveSafetyFlags,
   qve_bus2_split_addrs,
 )
 from opendbc.safety.tests.libsafety import libsafety_py
@@ -21,7 +20,7 @@ class TestPeroduaQveSafety(unittest.TestCase):
     self.safety = libsafety_py.libsafety
     self.safety.init_tests()
     self.packer = CANPackerSafety("perodua_qve_pt")
-    self.safety.set_safety_hooks(CarParams.SafetyModel.peroduaQve, int(PeroduaQveSafetyFlags.IGNORE_IGNITION_LINE))
+    self.safety.set_safety_hooks(CarParams.SafetyModel.peroduaQve, 1)
     self.blocked, self.forwarded = qve_bus2_split_addrs()
 
   def _rx(self, msg):
@@ -39,6 +38,17 @@ class TestPeroduaQveSafety(unittest.TestCase):
     data[3] = b3 & 0xFF
     data[5] = b5 & 0xFF
     return libsafety_py.make_CANPacket(181, self.MAIN_BUS, bytes(data))
+
+  def test_ignition_line_policy_sticks_through_silent(self):
+    self.assertTrue(self.safety.ignore_ignition_line)
+    self.assertTrue(self.safety.ignore_ignition_line_sticky)
+
+    self.safety.set_safety_hooks(CarParams.SafetyModel.silent, 0)
+    self.assertFalse(self.safety.ignore_ignition_line)
+    self.assertTrue(self.safety.ignore_ignition_line_sticky)
+
+    self.safety.set_safety_hooks(CarParams.SafetyModel.dnga, 0)
+    self.assertFalse(self.safety.ignore_ignition_line_sticky)
 
   def test_radar_cam_forwarding_default(self):
     self.assertEqual(self.CAM_BUS, self.safety.safety_fwd_hook(self.RADAR_BUS, 0x71))
@@ -66,7 +76,6 @@ class TestPeroduaQveSafety(unittest.TestCase):
     msg = self.packer.make_can_msg_safety("IMU", self.MAIN_BUS, {"VEHICLE_SPEED": 10.0})
     self._rx(msg)
     self.assertTrue(self.safety.get_vehicle_moving())
-
 
   def test_tx_cam_lane_spoof_allowed(self):
     # 0xB0 (64B) / 0xB1 (16B) on cam bus must be TX-whitelisted for gated spoof.

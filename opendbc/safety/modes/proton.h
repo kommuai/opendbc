@@ -174,9 +174,8 @@ static bool proton_fwd_hook(int bus_num, int addr) {
 }
 
 static safety_config proton_init(uint16_t param) {
-  safety_setup.ignore_ignition_line = ((param & PROTON_SAFETY_PARAM_IGNORE_IGNITION_LINE) != 0U);
-  // Sticky copies PROTON_SAFETY_PARAM_IGNORE_IGNITION_LINE for SOM bootkick after SILENT clears ignore_ignition_line on powered panda.
-  safety_setup.ignore_ignition_line_sticky = safety_setup.ignore_ignition_line;
+  ignore_ignition_line = (param & PROTON_SAFETY_PARAM_IGNORE_IGNITION_LINE) != 0U;
+  ignore_ignition_line_sticky = ignore_ignition_line;
   safety.proton_acc_tx_block_frames = 0U;
   safety.proton_lka_tx_block_frames = 0U;
   safety.proton_tq_tx_block_frames = 0U;

@@ -10,7 +10,7 @@ from opendbc.car.dnga.values import CAR as DNGA_CAR
 from opendbc.car.perodua_qve.interface import CarInterface as PeroduaQveCarInterface
 from opendbc.car.perodua_qve.values import CAR as QVE_CAR
 from opendbc.car.proton.interface import CarInterface as ProtonCarInterface
-from opendbc.car.proton.values import CAR as PROTON_CAR
+from opendbc.car.proton.values import CAR as PROTON_CAR, ProtonSafetyFlags
 
 
 class TestKommuPlatforms(unittest.TestCase):
@@ -37,7 +37,13 @@ class TestKommuPlatforms(unittest.TestCase):
     cp = ProtonCarInterface.get_params(
       PROTON_CAR.PROTON_X50, gen_empty_fingerprint(), [], False, False, False)
     self.assertEqual(cp.safetyConfigs[0].safetyModel, structs.CarParams.SafetyModel.proton)
+    self.assertEqual(cp.safetyConfigs[0].safetyParam, ProtonSafetyFlags.IGNORE_IGNITION_LINE)
     self.assertTrue(cp.openpilotLongitudinalControl)
+
+  def test_other_proton_models_keep_default_ignition_policy(self):
+    cp = ProtonCarInterface.get_params(
+      PROTON_CAR.PROTON_S70, gen_empty_fingerprint(), [], False, False, False)
+    self.assertEqual(cp.safetyConfigs[0].safetyParam, 0)
 
   def test_chery_safety(self):
     cp = CheryCarInterface.get_params(

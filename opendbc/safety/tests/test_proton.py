@@ -39,6 +39,19 @@ class TestProtonSafety(unittest.TestCase):
     self.packer = CANPackerSafety("proton_general_pt")
     self._counters = {name: 0 for name in COUNTER_MESSAGES}
 
+  def test_x50_ignition_line_flag_sticks_through_silent(self):
+    self.safety.set_safety_hooks(CarParams.SafetyModel.proton, 2)
+    self.assertTrue(self.safety.ignore_ignition_line)
+    self.assertTrue(self.safety.ignore_ignition_line_sticky)
+
+    self.safety.set_safety_hooks(CarParams.SafetyModel.silent, 0)
+    self.assertFalse(self.safety.ignore_ignition_line)
+    self.assertTrue(self.safety.ignore_ignition_line_sticky)
+
+    self.safety.set_safety_hooks(CarParams.SafetyModel.proton, 0)
+    self.assertFalse(self.safety.ignore_ignition_line)
+    self.assertFalse(self.safety.ignore_ignition_line_sticky)
+
   def _rx(self, msg):
     return self.safety.safety_rx_hook(msg)
 

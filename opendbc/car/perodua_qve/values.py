@@ -7,6 +7,10 @@ from opendbc.car.docs_definitions import CarFootnote, Column
 from opendbc.car.kommu_docs import KommuCarDocs
 
 
+class PeroduaQveSafetyFlags(IntFlag):
+  IGNORE_IGNITION_LINE = 1
+
+
 @dataclass
 class PeroduaQvePlatformConfig(PlatformConfig):
   dbc_dict: DbcDict = field(default_factory=lambda: dbc_dict("perodua_qve_pt", None))
@@ -17,10 +21,6 @@ class CANBUS:
   radar = 0
   pt = 1
   cam = 2
-
-
-class PeroduaQveSafetyFlags(IntFlag):
-  IGNORE_IGNITION_LINE = 1
 
 
 BUS2_ALWAYS_FORWARD = 0x50

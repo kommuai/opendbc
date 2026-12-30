@@ -42,3 +42,15 @@ def resolve_forced_car(forced_car: str | None, interface_names: Collection[str])
   else:
     carlog.error({"event": "invalid CarName", "CarName": forced_car})
   return None
+
+
+_last_car_name = object()
+_fixed_fingerprint = None
+
+
+def get_fixed_fingerprint(params) -> str | None:
+  global _last_car_name, _fixed_fingerprint
+  if (car_name := params.get("CarName")) != _last_car_name:
+    _last_car_name = car_name
+    _fixed_fingerprint = resolve_forced_car(car_name, PLATFORMS)
+  return _fixed_fingerprint

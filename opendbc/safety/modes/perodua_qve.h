@@ -4,6 +4,7 @@
 #include "opendbc/safety/modes/defaults.h"
 
 #define PERODUA_QVE_SAFETY_PARAM_IGNORE_IGNITION_LINE 1U
+
 #define PERODUA_QVE_RADAR_BUS               0U
 #define PERODUA_QVE_MAIN_BUS                1U
 #define PERODUA_QVE_CAM_BUS                 2U
@@ -118,8 +119,8 @@ static safety_config perodua_qve_init(uint16_t param) {
   };
 
   exit_controls();
-  safety_setup.ignore_ignition_line = ((param & PERODUA_QVE_SAFETY_PARAM_IGNORE_IGNITION_LINE) != 0U);
-  safety_setup.ignore_ignition_line_sticky = safety_setup.ignore_ignition_line;
+  ignore_ignition_line = (param & PERODUA_QVE_SAFETY_PARAM_IGNORE_IGNITION_LINE) != 0U;
+  ignore_ignition_line_sticky = ignore_ignition_line;
   SAFETY_UNUSED(param);
 
   safety_config ret = BUILD_SAFETY_CFG(perodua_qve_rx_checks, PERODUA_QVE_TX_MSGS);

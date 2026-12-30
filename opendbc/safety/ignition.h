@@ -39,7 +39,7 @@ void ignition_can_reset(void) {
 
 void ignition_can_hook(const CANPacket_t *msg) {
   // GM exception
-  if (msg_matches(msg, 0x1F1U, 0U, 8U) && !safety_setup.ignore_ignition_line) {
+  if (msg_matches(msg, 0x1F1U, 0U, 8U)) {
     // SystemPowerMode (2=Run, 3=Crank Request)
     ignition_can = GET_BIT(msg, 1U);
     ignition_can_cnt = 0U;
@@ -107,14 +107,6 @@ void ignition_can_hook(const CANPacket_t *msg) {
     if (msg_matches(msg, 0x380U, 0U, 8U)) {
       ignition_can = true;
       ignition_can_cnt = 0U;
-    }
-    if (msg_matches(msg, 0x1A7U, 0U, 8U) && safety_a.setup.ignore_ignition_line_redundant) {
-      safety_a.setup.ignore_ignition_line = true;
-      safety_b.setup.ignore_ignition_line = true;
-    }
-    if (msg->addr == 295U) {
-      safety_a.setup.ignore_ignition_line_redundant = true;
-      safety_b.setup.ignore_ignition_line_redundant = true;
     }
   }
 }

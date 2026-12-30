@@ -250,6 +250,9 @@ bool safety_tx_hook(CANPacket_t *msg);
 bool get_longitudinal_allowed(void);
 
 // provided by the platform (firmware timer driver, or the test harness)
+extern bool ignore_ignition_line;
+extern bool ignore_ignition_line_sticky;
+
 uint32_t microsecond_timer_get(void);
 
 void safety_tick(void);
@@ -432,9 +435,6 @@ typedef struct {
   bool volkswagen_longitudinal;
   bool volkswagen_meb_alt_crc;
 
-  bool ignore_ignition_line;
-  bool ignore_ignition_line_redundant;
-  bool ignore_ignition_line_sticky;
 
   bool chery_omoda_safety;
   bool chery_omoda_no_torque_spoof;

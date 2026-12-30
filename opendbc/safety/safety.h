@@ -78,6 +78,8 @@ SafetyCopy safety_a = {.setup = {.current_hooks = &nooutput_hooks}};
 SafetyCopy safety_b = {.setup = {.current_hooks = &nooutput_hooks}};
 SafetyCopy *current_copy = &safety_a;
 bool safety_redundancy_fault = false;
+bool ignore_ignition_line = false;
+bool ignore_ignition_line_sticky = false;
 
 static void generic_rx_checks(void);
 static void stock_ecu_check(bool stock_ecu_detected);
@@ -376,15 +378,6 @@ static const safety_hook_config safety_hook_registry[] = {
 };
 
 static int set_hooks_copy(uint16_t mode, uint16_t param) {
-  const bool preserve_ignition_line_sticky =
-      (mode == SAFETY_SILENT) || (mode == SAFETY_ELM327) || (mode == SAFETY_NOOUTPUT) ||
-      (mode == SAFETY_ALLOUTPUT) || (mode == SAFETY_PROTON);
-  if (!preserve_ignition_line_sticky) {
-    safety_setup.ignore_ignition_line_sticky = false;
-  }
-  safety_setup.ignore_ignition_line = false;
-  safety_setup.ignore_ignition_line_redundant = false;
-
   // reset state set by safety mode
   safety = (SafetyState){
     .heartbeat_engaged = safety.heartbeat_engaged,
@@ -473,6 +466,12 @@ void safety_heartbeat_check(void) {
 }
 
 int set_safety_hooks(uint16_t mode, uint16_t param) {
+  const bool preserve_ignition_line_sticky =
+    (mode == SAFETY_SILENT) || (mode == SAFETY_ELM327) || (mode == SAFETY_NOOUTPUT) ||
+    (mode == SAFETY_ALLOUTPUT) || (mode == SAFETY_PROTON) || (mode == SAFETY_PERODUA_QVE);
+  if (!preserve_ignition_line_sticky) { ignore_ignition_line_sticky = false; }
+  ignore_ignition_line = false;
+
   current_copy = &safety_b;
   (void)set_hooks_copy(mode, param);
   current_copy = &safety_a;
