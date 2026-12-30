@@ -40,7 +40,6 @@ PROTON_LKC_ACC_NOTE = CarFootnote(
 
 
 class ProtonSafetyFlags(IntFlag):
-  STOCK_ACC = 1
   IGNORE_IGNITION_LINE = 2
 
 

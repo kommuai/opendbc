@@ -6,7 +6,7 @@ from opendbc.car.can_definitions import CanRecvCallable, CanSendCallable
 from opendbc.car.carlog import carlog
 from opendbc.car.structs import CarParams, CarParamsT
 from opendbc.car.fingerprints import eliminate_incompatible_cars, all_legacy_fingerprint_cars
-from opendbc.car.forced_car import resolve_forced_car as _resolve_forced_car
+from opendbc.car.forced_car import fingerprint_to_display_name, remove_year, resolve_forced_car as _resolve_forced_car
 from opendbc.car.fw_versions import ObdCallback, get_fw_versions_ordered, get_present_ecus, match_fw_to_car
 from opendbc.car.mock.values import CAR as MOCK
 from opendbc.car.values import BRANDS
@@ -160,7 +160,8 @@ def fingerprint(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_mu
 
 
 def get_car(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_multiplexing: ObdCallback, alpha_long_allowed: bool,
-            is_release: bool, cached_params: CarParamsT | None = None, forced_car: str | None = None):
+            is_release: bool, cached_params: CarParamsT | None = None, forced_car: str | None = None,
+            forced_car_name: str | None = None):
   candidate, fingerprints, vin, car_fw, source, exact_match = fingerprint(can_recv, can_send, set_obd_multiplexing, cached_params, forced_car)
 
   if candidate is None:
@@ -173,6 +174,7 @@ def get_car(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_multip
   CP.carFw = car_fw
   CP.fingerprintSource = source
   CP.fuzzyFingerprint = not exact_match
+  CP.carName = remove_year(forced_car_name or fingerprint_to_display_name(CP.carFingerprint))
 
   return interfaces[CP.carFingerprint](CP)
 

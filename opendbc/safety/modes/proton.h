@@ -18,7 +18,6 @@
 #define PROTON_PCM_DISENGAGE_FRAMES 5U
 
 // safety_param bits (match opendbc.car.proton.values.ProtonSafetyFlags)
-#define PROTON_SAFETY_PARAM_STOCK_ACC 1U
 #define PROTON_SAFETY_PARAM_IGNORE_IGNITION_LINE 2U
 
 static uint8_t proton_get_counter(const CANPacket_t *msg) {

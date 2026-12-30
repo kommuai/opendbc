@@ -5,14 +5,6 @@ from opendbc.car.proton.carstate import CarState
 from opendbc.car.proton.radar_interface import RadarInterface
 from opendbc.car.proton.values import CAR, DBC, ProtonSafetyFlags
 
-try:
-  from openpilot.common.features import Features
-except (ImportError, ModuleNotFoundError):
-  class Features:
-    def has(self, _):
-      return False
-
-
 class CarInterface(CarInterfaceBase):
   CarState = CarState
   CarController = CarController
@@ -25,12 +17,7 @@ class CarInterface(CarInterfaceBase):
     ret.radarUnavailable = Bus.radar not in DBC[candidate]
 
     ret.safetyConfigs = [get_safety_config(structs.CarParams.SafetyModel.proton)]
-    safety_param = ProtonSafetyFlags(0)
-    if Features().has("stock-acc"):
-      safety_param |= ProtonSafetyFlags.STOCK_ACC
-    if candidate == CAR.PROTON_X50:
-      safety_param |= ProtonSafetyFlags.IGNORE_IGNITION_LINE
-    ret.safetyConfigs[0].safetyParam = int(safety_param)
+    ret.safetyConfigs[0].safetyParam = int(ProtonSafetyFlags.IGNORE_IGNITION_LINE) if candidate == CAR.PROTON_X50 else 0
 
     ret.steerControlType = structs.CarParams.SteerControlType.torque
     ret.steerLimitTimer = 0.1
