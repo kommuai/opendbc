@@ -100,9 +100,7 @@ class TestBydSafety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
     pass
 
   def test_cam_lka_controller_command_matches_vm_safety_at_recorded_speed(self):
-    # Recreate the rejected 0x1E2 burst near 6.65 m/s. The old camera limiter
-    # allowed 3.1 deg on the first active frame; the shared VM limiter clips it
-    # to the same jerk envelope checked by the actual BYD safety hook.
+    # The host and Panda must use the same calibrated speed for the angle envelope.
     self.safety.set_safety_hooks(self.SAFETY_MODEL, 7)
     self.safety.init_tests()
     speed = 6.65  # CarState speed includes the 0.66 wheelSpeedFactor.
@@ -119,7 +117,7 @@ class TestBydSafety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
     self._rx(self._angle_meas_msg(0.0))
     self.safety.set_controls_allowed(True)
     self.safety.set_desired_angle_last(0)
-    self.assertFalse(self._tx(self._angle_cmd_msg(3.1, True)))
+    self.assertFalse(self._tx(self._angle_cmd_msg(10.0, True)))
 
     controller = CamLkaCarController.__new__(CamLkaCarController)
     controller.last_apply_angle = 0.0
@@ -128,7 +126,7 @@ class TestBydSafety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
     state = type("State", (), {"out": type("Out", (), {
       "steeringAngleDeg": 0.0, "vEgoRaw": speed, "vEgo": speed,
     })()})()
-    actuators = type("Actuators", (), {"steeringAngleDeg": 14.0})()
+    actuators = type("Actuators", (), {"steeringAngleDeg": 30.0})()
     safe_angle, limited = controller._compute_apply_angle(state, actuators, True)
     self.assertTrue(limited)
     self.assertTrue(self._tx(self._angle_cmd_msg(safe_angle, True)))

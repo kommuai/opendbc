@@ -184,14 +184,11 @@ class CarController(CarControllerBase):
       lat_active,
       limits,
     )
-    # CarState vEgoRaw includes wheelSpeedFactor; Panda uses the unscaled CAN
-    # wheel speed. Undo the calibration and omit Panda's -1 m/s tolerance here,
-    # making the controller's VM limit at least as conservative as safety.
-    safety_speed = CS.out.vEgoRaw / max(float(self.CP.wheelSpeedFactor), 1e-6)
+    # Panda and CarState use calibrated wheel speed. Keep the Panda tolerance as headroom.
     apply_angle = apply_steer_angle_limits_vm(
       camera_limited,
       self.last_apply_angle,
-      safety_speed,
+      CS.out.vEgoRaw,
       meas_deg,
       lat_active,
       CamLkaSafetyControllerParams,
