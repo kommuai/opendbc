@@ -2,6 +2,8 @@ import math
 
 from opendbc.car.crc import CRC8H2F
 
+ACC_RESUME_MODE_PULSE_NS = 80_000_000
+
 
 def proton_cruise_enabled(acc_req, standstill_req):
   """Return stock ACC engagement state from the two engagement signals."""
@@ -51,43 +53,72 @@ def create_can_steer_command(packer, steer, steer_req, wheel_touch_warning, whee
   return packer.make_can_msg("ADAS_LKAS", 0, values)
 
 
-def create_acc_cmd(packer, accel_cmd, long_active, gas_override, car_standstill, stock_values):
+def create_acc_cmd(packer, accel_cmd, long_active, gas_override, car_standstill, stock_values,
+                   simulate_standstill=False, resume_phase=None, resume_mode_pulse=False):
 
   active = gas_override or long_active # long_active is False when gas override, so gas override needs to be checked first.
-  car_standstill = car_standstill and long_active and not gas_override # Pass stock values to make resume work.
-  cmd = stock_values["CMD"] if (use_stock_cmd := gas_override or car_standstill) else 0 if not long_active else accel_cmd
+  car_standstill = car_standstill and long_active and not gas_override
+  simulate_standstill = simulate_standstill and car_standstill
+  resume_move = simulate_standstill and resume_phase is not None and resume_phase > 0
+  stop_hold = car_standstill and not resume_move
+  use_stock_cmd = gas_override or (car_standstill and not simulate_standstill)
+
+  if simulate_standstill and stop_hold:
+    cmd = -31
+  elif resume_move:
+    cmd = accel_cmd
+  else:
+    cmd = stock_values["CMD"] if use_stock_cmd else 0 if not long_active else accel_cmd
+
+  # Preserve each stock companion offset while replacing the main command.
+  # X50 stock normally sends both companion commands at the main command value.
   cmd_aux_1, cmd_aux_2 = cmd, cmd
 
-  # Match CANPacker's command quantisation before selecting the motion mode.
+  # Use the DBC signal metadata to match CANPacker's CMD quantisation.
   cmd_signal = packer.dbc.name_to_msg["ACC_CMD"].sigs["CMD"]
   motion_cmd = math.floor((cmd - cmd_signal.offset) / cmd_signal.factor + 0.5) * cmd_signal.factor + cmd_signal.offset
+  if simulate_standstill:
+    acc_req = active and resume_phase != 0
+    standstill_req = not resume_move
+    stationary = stop_hold
+    unknown1 = stop_hold
+    motion_mode = 5 if stop_hold else 14 if resume_mode_pulse else 6
+    accel_allowed = 1
+    rising_engage = resume_move and resume_phase == 1
+    brake_engaged = stock_values["BRAKE_ENGAGED"]
+  else:
+    acc_req = stock_values["ACC_REQ"] if car_standstill else active
+    standstill_req = stock_values["STANDSTILL_REQ"]
+    stationary = car_standstill and stock_values["STATIONARY"]
+    unknown1 = car_standstill and stock_values["UNKNOWN1"]
+    motion_mode = (
+      stock_values["ACC_MOTION_MODE"] if use_stock_cmd else
+      4 if (not long_active or motion_cmd < 0) else 6 if motion_cmd > 0 else 1
+    )
+    accel_allowed = stock_values["ACCEL_ALLOWED"] if stop_hold or not long_active else 1
+    rising_engage = stock_values["RISING_ENGAGE"]
+    brake_engaged = stock_values["BRAKE_ENGAGED"]
+
   values = {
-    "ACC_REQ": stock_values["ACC_REQ"] if car_standstill else active,
+    "ACC_REQ": acc_req,
     "CRUISE_DISABLED": not active,
     "CMD": cmd,
-    # Keep stock companion bytes when the main command is also stock-derived.
     "CMD_AUX_1": cmd_aux_1,
     "CMD_AUX_2": cmd_aux_2,
     "SET_ME_1": 1,
 
-    # This byte affects X50 standstill RPM and S70 pull-away; its values differ, so pass stock.
-    # Stock S70 also commonly sets unlabelled bit 45. Its purpose is unverified.
+    # This byte changes across vehicles and during the stock resume sequence, so pass it through.
     "ACC_AUX_BYTE": stock_values["ACC_AUX_BYTE"],
 
-    # Not sure
-    "STANDSTILL_REQ": stock_values["STANDSTILL_REQ"],
-    "STATIONARY": car_standstill and stock_values["STATIONARY"],
-    "UNKNOWN1": car_standstill and stock_values["UNKNOWN1"],
+    "STANDSTILL_REQ": standstill_req,
+    "STATIONARY": stationary,
+    "UNKNOWN1": unknown1,
 
-    # Affects resume; its effect on acceleration is unclear. Use the encoded command while moving.
-    "ACC_MOTION_MODE": (
-      stock_values["ACC_MOTION_MODE"] if use_stock_cmd else
-      4 if (not long_active or motion_cmd < 0) else 6 if motion_cmd > 0 else 1
-    ),
-
-    "ACCEL_ALLOWED": stock_values["ACCEL_ALLOWED"] if car_standstill or not long_active else 1, # 0 blocks ACC acceleration
-    "BRAKE_ENGAGED": stock_values["BRAKE_ENGAGED"], # Not sure, so pass stock value.
-    "RISING_ENGAGE": stock_values["RISING_ENGAGE"], # Becomes True then False after resume button presses.
+    # X50 uses a short mode-14 launch pulse before positive-command mode 6.
+    "ACC_MOTION_MODE": motion_mode,
+    "ACCEL_ALLOWED": accel_allowed,
+    "BRAKE_ENGAGED": brake_engaged,
+    "RISING_ENGAGE": rising_engage,
   }
 
   return packer.make_can_msg("ACC_CMD", 0, values)

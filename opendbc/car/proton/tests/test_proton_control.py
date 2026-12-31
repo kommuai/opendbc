@@ -103,3 +103,148 @@ def test_proton_motion_mode_uses_dbc_quantized_command():
     assert values["ACC_MOTION_MODE"] == 1
 
   assert create_acc_cmd(packer, 0.51, True, False, False, stock)["ACC_MOTION_MODE"] == 6
+
+
+def test_proton_acc_standstill_hold_generates_stop_pattern():
+  stock = _stock_acc_values()
+  stock["BRAKE_ENGAGED"] = 1
+  hold = create_acc_cmd(_AccPacker(), 32, True, False, True, stock, simulate_standstill=True)
+  assert hold["ACC_REQ"] == 1
+  assert (hold["CMD"], hold["CMD_AUX_1"], hold["CMD_AUX_2"]) == (-31, -31, -31)
+  assert (hold["STANDSTILL_REQ"], hold["STATIONARY"], hold["UNKNOWN1"]) == (True, True, True)
+  assert hold["ACC_MOTION_MODE"] == 5
+  assert hold["ACCEL_ALLOWED"] == 1
+  assert not hold["RISING_ENGAGE"]
+  assert hold["ACC_AUX_BYTE"] == stock["ACC_AUX_BYTE"]
+  assert hold["BRAKE_ENGAGED"] == 1
+
+
+def test_proton_acc_resume_runs_stock_timed_pattern():
+  stock = _stock_acc_values()
+  stock["BRAKE_ENGAGED"] = 1
+  packer = _AccPacker()
+
+  request_drop = create_acc_cmd(packer, 32, True, False, True, stock, True, resume_phase=0)
+  assert request_drop["ACC_REQ"] == 0
+  assert request_drop["BRAKE_ENGAGED"] == stock["BRAKE_ENGAGED"]
+  assert (request_drop["CMD"], request_drop["ACC_MOTION_MODE"]) == (-31, 5)
+
+  first_move = create_acc_cmd(packer, 32, True, False, True, stock, True, resume_phase=1, resume_mode_pulse=True)
+  assert first_move["ACC_REQ"] == 1
+  assert (first_move["CMD"], first_move["CMD_AUX_1"], first_move["CMD_AUX_2"]) == (32, 32, 32)
+  assert (first_move["STANDSTILL_REQ"], first_move["STATIONARY"], first_move["UNKNOWN1"]) == (False, False, False)
+  assert first_move["ACC_MOTION_MODE"] == 14
+  assert first_move["RISING_ENGAGE"]
+  assert first_move["BRAKE_ENGAGED"] == stock["BRAKE_ENGAGED"]
+  assert first_move["ACC_AUX_BYTE"] == stock["ACC_AUX_BYTE"]
+
+  pulse_tail = create_acc_cmd(packer, 32, True, False, True, stock, True, resume_phase=2, resume_mode_pulse=True)
+  steady_move = create_acc_cmd(packer, 32, True, False, True, stock, True, resume_phase=2, resume_mode_pulse=False)
+  assert (pulse_tail["ACC_MOTION_MODE"], pulse_tail["RISING_ENGAGE"], pulse_tail["BRAKE_ENGAGED"]) == (14, False, stock["BRAKE_ENGAGED"])
+  assert (steady_move["ACC_MOTION_MODE"], steady_move["RISING_ENGAGE"], steady_move["BRAKE_ENGAGED"]) == (6, False, stock["BRAKE_ENGAGED"])
+
+
+def test_proton_acc_other_standstill_keeps_stock_pattern():
+  stock = _stock_acc_values()
+  hold = create_acc_cmd(_AccPacker(), 32, True, False, True, stock)
+  assert hold["CMD"] == stock["CMD"]
+  assert hold["ACC_MOTION_MODE"] == stock["ACC_MOTION_MODE"]
+
+
+def test_proton_acc_resume_does_not_override_gas_override():
+  stock = _stock_acc_values()
+  stock["BRAKE_ENGAGED"] = 1
+  move = create_acc_cmd(_AccPacker(), 32, True, True, True, stock, True, resume_phase=1, resume_mode_pulse=True)
+  assert move["CMD"] == stock["CMD"]
+  assert move["STANDSTILL_REQ"] == stock["STANDSTILL_REQ"]
+  assert move["ACC_MOTION_MODE"] == stock["ACC_MOTION_MODE"]
+  assert move["ACC_AUX_BYTE"] == stock["ACC_AUX_BYTE"]
+  assert move["BRAKE_ENGAGED"] == stock["BRAKE_ENGAGED"]
+
+
+def test_proton_resume_mode_pulse_uses_observed_duration():
+  controller = object.__new__(CarController)
+  controller.resume_phase = 1
+  controller.resume_mode_started_nanos = None
+
+  assert controller._resume_mode_pulse_active(100)
+  assert controller._resume_mode_pulse_active(80_000_099)
+  assert not controller._resume_mode_pulse_active(80_000_100)
+
+
+def test_proton_resume_edges_require_openpilot_standstill_and_planner_permission():
+  controller = object.__new__(CarController)
+  controller.simulate_standstill_resume = True
+  controller.resume_phase = None
+  controller.resume_mode_started_nanos = None
+  controller.prev_resume = False
+  controller.prev_res_btn_pressed = False
+  CC = SimpleNamespace(longActive=True, cruiseControl=SimpleNamespace(resume=False))
+  CS = SimpleNamespace(
+    res_btn_pressed=True,
+    out=SimpleNamespace(
+      standstill=True,
+      gasPressed=False,
+      cruiseState=SimpleNamespace(enabled=True),
+    ),
+  )
+
+  controller._update_standstill_resume(CC, CS, 0)
+  assert controller.resume_phase is None  # A manual RES press cannot bypass shouldStop.
+  hold = create_acc_cmd(_AccPacker(), 32, True, False, True, _stock_acc_values(), True, controller.resume_phase)
+  assert (hold["CMD"], hold["CMD_AUX_1"], hold["CMD_AUX_2"], hold["ACC_MOTION_MODE"]) == (-31, -31, -31, 5)
+  assert hold["ACC_REQ"] == 1
+
+  CS.res_btn_pressed = False
+  CC.cruiseControl.resume = True
+  controller._update_standstill_resume(CC, CS, 1)
+  assert controller.resume_phase == 0
+
+  controller.resume_phase = None
+  controller.resume_mode_started_nanos = None
+  controller.prev_resume = True
+  CS.res_btn_pressed = True
+  controller._update_standstill_resume(CC, CS, 2)
+  assert controller.resume_phase == 0  # Manual RES is allowed while planner resume is allowed.
+
+  CC.longActive = False
+  controller._update_standstill_resume(CC, CS, 3)
+  assert controller.resume_phase is None
+
+  CC.longActive = True
+  CS.out.standstill = False
+  controller._update_standstill_resume(CC, CS, 4)
+  assert controller.resume_phase is None
+
+
+def test_proton_resume_edges_do_not_restart_an_active_sequence():
+  controller = object.__new__(CarController)
+  controller.simulate_standstill_resume = True
+  controller.resume_phase = 1
+  controller.resume_mode_started_nanos = None
+  controller.prev_resume = True
+  controller.prev_res_btn_pressed = False
+  CC = SimpleNamespace(longActive=True, cruiseControl=SimpleNamespace(resume=True))
+  CS = SimpleNamespace(
+    res_btn_pressed=True,
+    out=SimpleNamespace(standstill=True, gasPressed=False, cruiseState=SimpleNamespace(enabled=True)),
+  )
+
+  controller._update_standstill_resume(CC, CS, 10)
+  assert controller.resume_phase == 1
+
+  CS.res_btn_pressed = False
+  controller._update_standstill_resume(CC, CS, 20)
+  controller.resume_phase = 2
+  controller.resume_mode_started_nanos = 100
+
+  CS.res_btn_pressed = True
+  controller._update_standstill_resume(CC, CS, 150)
+  assert controller.resume_phase == 2
+
+  CS.res_btn_pressed = False
+  controller._update_standstill_resume(CC, CS, 160)
+  CS.res_btn_pressed = True
+  controller._update_standstill_resume(CC, CS, 80_100_000)
+  assert controller.resume_phase == 0
+  assert controller.resume_mode_started_nanos is None

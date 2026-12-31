@@ -5,7 +5,10 @@ from opendbc.can.packer import CANPacker
 from opendbc.car.sng_helper import SngHelper
 from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.lateral import apply_driver_steer_torque_limits
-from opendbc.car.proton.protoncan import create_acc_cmd, create_can_steer_command, create_steering_torque_spoof, proton_should_send_acc_cmd, send_buttons
+from opendbc.car.proton.protoncan import (
+  ACC_RESUME_MODE_PULSE_NS, create_acc_cmd, create_can_steer_command, create_steering_torque_spoof,
+  proton_should_send_acc_cmd, send_buttons,
+)
 from opendbc.car.proton.values import DBC, CAR, CarControllerParams
 
 STEER_DISABLE_BLEND_DELAY_S = 0.55
@@ -40,7 +43,12 @@ class CarController(CarControllerBase):
     self.last_steer_disable = 0.0
 
     self.sng = SngHelper(SNG_INITIAL_PRESS_DELAY_S)
-    self.resume_counter = 0  # progress of current resume press in frames
+    self.resume_counter = 0  # progress of current stock-ACC resume press in frames
+    self.simulate_standstill_resume = self.openpilot_long and CP.carFingerprint == CAR.PROTON_X50
+    self.resume_phase = None  # ACC_CMD phase after a gated resume or RES edge
+    self.resume_mode_started_nanos = None
+    self.prev_resume = False
+    self.prev_res_btn_pressed = False
 
     self.cancel_press_cnt = 0
     self.last_cancel_press = 0
@@ -75,13 +83,44 @@ class CarController(CarControllerBase):
       CS.out.gasPressed,
       CS.res_btn_pressed,
       CS.out.brakePressed,
-      CC.cruiseControl.resume if self.openpilot_long else self.sng.lead_ready() or self.resume_counter,
+      self.sng.lead_ready() or self.resume_counter,
       self.resume_counter >= SNG_RESUME_PRESS_MIN_FRAMES,
     )) is None:
       self.resume_counter = 0
     elif press:
       can_sends.append(send_buttons(self.packer, False))
       self.resume_counter += 1
+
+  def _update_standstill_resume(self, CC, CS, now_nanos):
+    if not self.simulate_standstill_resume:
+      return
+
+    resume = bool(CC.cruiseControl.resume)
+    res_btn_pressed = bool(CS.res_btn_pressed)
+    resume_edge = resume and not self.prev_resume
+    res_edge = res_btn_pressed and not self.prev_res_btn_pressed
+    gas_override = CS.out.gasPressed and CS.out.cruiseState.enabled
+    # The published resume state is false while shouldStop is true.
+    resume_allowed = CC.longActive and CS.out.standstill and resume and not gas_override
+    resume_in_progress = self.resume_phase is not None and (
+      self.resume_phase < 2 or self.resume_mode_started_nanos is None or
+      now_nanos - self.resume_mode_started_nanos < ACC_RESUME_MODE_PULSE_NS
+    )
+    if not resume_allowed:
+      self.resume_phase = None
+      self.resume_mode_started_nanos = None
+    elif not resume_in_progress and (resume_edge or res_edge):
+      self.resume_phase = 0
+      self.resume_mode_started_nanos = None
+    self.prev_resume = resume
+    self.prev_res_btn_pressed = res_btn_pressed
+
+  def _resume_mode_pulse_active(self, now_nanos):
+    if self.resume_phase is None or self.resume_phase == 0:
+      return False
+    if self.resume_mode_started_nanos is None:
+      self.resume_mode_started_nanos = now_nanos
+    return now_nanos - self.resume_mode_started_nanos < ACC_RESUME_MODE_PULSE_NS
 
   def _update_cancel_spam(self, CS, pcm_cancel_cmd, can_sends):
     if not pcm_cancel_cmd:
@@ -97,11 +136,12 @@ class CarController(CarControllerBase):
         self.last_cancel_press = self.frame
 
   def update(self, CC, CS, now_nanos):
-    del now_nanos
     can_sends = []
     actuators = CC.actuators
     pcm_cancel_cmd = CC.cruiseControl.cancel
     accel_cmd = actuators.accel
+
+    self._update_standstill_resume(CC, CS, now_nanos)
 
     apply_steer, lat_active, steer_enabled = self._compute_steer(CC, CS)
 
@@ -117,7 +157,8 @@ class CarController(CarControllerBase):
       else:
         lks_audio, lks_tactile = CS.lks_audio, CS.lks_tactile
 
-      self._update_sng(CC, CS, can_sends)
+      if not self.openpilot_long:
+        self._update_sng(CC, CS, can_sends)
 
       is_x90 = self.CP.carFingerprint == CAR.PROTON_X90
 
@@ -145,6 +186,8 @@ class CarController(CarControllerBase):
         gas_override = CS.out.gasPressed and CS.out.cruiseState.enabled
         if proton_should_send_acc_cmd(CC.longActive, gas_override):
           accel_cmd = accel_cmd * ACCEL_POSITIVE_SCALE if accel_cmd >= 0 else accel_cmd * ACCEL_NEGATIVE_SCALE
+          resume_phase = self.resume_phase if self.simulate_standstill_resume else None
+          resume_mode_pulse = self._resume_mode_pulse_active(now_nanos) if self.simulate_standstill_resume else False
 
           can_sends.append(
             create_acc_cmd(
@@ -154,8 +197,13 @@ class CarController(CarControllerBase):
               gas_override,
               CS.out.standstill,
               CS.stock_acc_cmd_values,
+              self.simulate_standstill_resume,
+              resume_phase,
+              resume_mode_pulse,
             )
           )
+          if resume_phase is not None:
+            self.resume_phase = min(resume_phase + 1, 2)
 
     self._update_cancel_spam(CS, pcm_cancel_cmd, can_sends)
 
