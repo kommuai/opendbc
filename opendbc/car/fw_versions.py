@@ -318,3 +318,46 @@ def get_fw_versions(can_recv: CanRecvCallable, can_send: CanSendCallable, set_ob
           carlog.exception("FW query exception")
 
   return car_fw
+
+
+def verify_cached_fw_versions(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_multiplexing: ObdCallback,
+                              cached_fw: list[CarParams.CarFw], timeout: float = 0.1) -> bool:
+  """Check cached firmware responses against their live ECU endpoints."""
+  query_groups: defaultdict[tuple, list[tuple[CarParams.CarFw, int | None]]] = defaultdict(list)
+
+  for fw in cached_fw:
+    fw_request = [bytes(request) for request in fw.request]
+    matches = []
+    for brand, config, request in REQUESTS:
+      if brand != fw.brand or request.bus != fw.bus or request.request != fw_request or request.obd_multiplexing != fw.obdMultiplexing:
+        continue
+      if len(sub_addresses := {sub_addr for ecu, address, sub_addr in config.get_all_ecus(VERSIONS[brand])
+                               if ecu == fw.ecu and address == fw.address and (sub_addr or 0) == fw.subAddress}) != 1 or \
+         (request.whitelist_ecus and fw.ecu not in request.whitelist_ecus):
+        continue
+      if uds.get_rx_addr_for_tx_addr(fw.address, request.rx_offset) == fw.responseAddress:
+        matches.append((request, next(iter(sub_addresses))))
+
+    if len(matches) != 1:
+      return False
+
+    request, sub_addr = matches[0]
+    key = (request.bus, tuple(request.request), tuple(request.response), request.rx_offset, request.obd_multiplexing)
+    query_groups[key].append((fw, sub_addr))
+
+  for (bus, requests, responses, rx_offset, obd_multiplexing), entries in query_groups.items():
+    expected = {}
+    for fw, sub_addr in entries:
+      if (endpoint := (fw.address, sub_addr)) in expected:
+        return False
+      expected[endpoint] = bytes(fw.fwVersion)
+
+    if bus % 4 == 1:
+      set_obd_multiplexing(obd_multiplexing)
+    query = IsoTpParallelQuery(can_send, can_recv, bus, list(expected), list(requests), list(responses), rx_offset)
+    if set(live := query.get_data(timeout)) != set(expected) or any(
+      live[endpoint] != version for endpoint, version in expected.items()
+    ):
+      return False
+
+  return True

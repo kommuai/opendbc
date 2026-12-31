@@ -7,7 +7,8 @@ from opendbc.car.carlog import carlog
 from opendbc.car.structs import CarParams, CarParamsT
 from opendbc.car.fingerprints import eliminate_incompatible_cars, all_legacy_fingerprint_cars
 from opendbc.car.forced_car import fingerprint_to_display_name, remove_year, resolve_forced_car as _resolve_forced_car
-from opendbc.car.fw_versions import ObdCallback, get_fw_versions_ordered, get_present_ecus, match_fw_to_car
+from opendbc.car.fw_versions import (ObdCallback, get_fw_versions_ordered, get_present_ecus, match_fw_to_car,
+                                    verify_cached_fw_versions)
 from opendbc.car.mock.values import CAR as MOCK
 from opendbc.car.values import BRANDS
 from opendbc.car.vin import get_vin, is_valid_vin, VIN_UNKNOWN
@@ -95,10 +96,31 @@ def fingerprint(can_recv: CanRecvCallable, can_send: CanSendCallable, set_obd_mu
 
   start_time = time.monotonic()
   if not skip_fw_query:
-    if cached_params is not None and cached_params.brand != "mock" and len(cached_params.carFw) > 0 and \
-       (cached_params.carVin != VIN_UNKNOWN or os.environ.get("REPLAY")) and not disable_fw_cache:
+    if cached_params is not None and (cached_params.brand == "mock" or not cached_params.carFw or
+                                      (not is_valid_vin(cached_params.carVin) and not os.environ.get("REPLAY"))):
+      carlog.warning("Ignoring incomplete cached CarParams")
+      cached_params = None
+
+    # Recheck persistent CarParams against the live VIN and ECU firmware.
+    if cached_params is not None and not disable_fw_cache and not os.environ.get("REPLAY"):
+      try:
+        set_obd_multiplexing(True)
+        vin_rx_addr, vin_rx_bus, vin = get_vin(can_recv, can_send, (0, 1))
+        cache_valid = (is_valid_vin(vin) and vin == cached_params.carVin and
+                       verify_cached_fw_versions(can_recv, can_send, set_obd_multiplexing, list(cached_params.carFw)))
+      except Exception as e:
+        carlog.warning("Cached CarParams verification failed: %s", e)
+        cache_valid = False
+
+      if not cache_valid:
+        carlog.warning("Cached CarParams did not match the live VIN/firmware; running full discovery")
+        cached_params = None
+
+    if cached_params is not None and not disable_fw_cache:
       carlog.warning("Using cached CarParams")
-      vin_rx_addr, vin_rx_bus, vin = -1, -1, cached_params.carVin
+      if os.environ.get("REPLAY"):
+        # Replay may not provide a live VIN, so retain its existing cache path.
+        vin_rx_addr, vin_rx_bus, vin = -1, -1, cached_params.carVin
       car_fw = list(cached_params.carFw)
       cached = True
     else:
