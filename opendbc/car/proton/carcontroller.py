@@ -75,7 +75,7 @@ class CarController(CarControllerBase):
       CS.out.gasPressed,
       CS.res_btn_pressed,
       CS.out.brakePressed,
-      CC.actuators.accel > 0 if self.openpilot_long else self.sng.lead_ready() or self.resume_counter,
+      CC.cruiseControl.resume if self.openpilot_long else self.sng.lead_ready() or self.resume_counter,
       self.resume_counter >= SNG_RESUME_PRESS_MIN_FRAMES,
     )) is None:
       self.resume_counter = 0
