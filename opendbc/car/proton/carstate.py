@@ -102,7 +102,7 @@ class CarState(CarStateBase):
     self.stock_steer_dir = bool(cp_cam.vl["ADAS_LKAS"]["STEER_DIR"])
 
     self.hand_on_wheel_warning = bool(cp_cam.vl["ADAS_LKAS"]["HAND_ON_WHEEL_WARNING"])
-    self.hand_on_wheel_warning_2 = bool(cp_cam.vl["ADAS_LKAS"]["WHEEL_WARNING_CHIME"]) # The second warning before ICC disengage
+    self.hand_on_wheel_warning_2 = bool(cp_cam.vl["ADAS_LKAS"]["HAND_ON_WHEEL_WARNING_2"]) # The second warning before ICC disengage
     acc_cmd = cp_cam.vl["ACC_CMD"]
     self.stock_acc_cmd = acc_cmd["CMD"]
     self.stock_acc_cmd_values = dict(acc_cmd)

@@ -82,15 +82,15 @@ class TestProtonSafety(unittest.TestCase):
       "STANDSTILL_REQ": standstill,
       "CRUISE_DISABLED": cruise_disabled,
       "CMD": cmd,
-      "CMD_OFFSET1": cmd,
-      "CMD_OFFSET2": cmd,
+      "CMD_AUX_1": cmd,
+      "CMD_AUX_2": cmd,
       "SET_ME_1": 1,
-      "SET_ME_X6A": 0x6A,
+      "ACC_AUX_BYTE": 0x6A,
     })
 
   def _adas_lkas(self, *, steer_req: bool, steer_cmd: int = 0):
     return self._pack("ADAS_LKAS", BUS_MAIN, {
-      "LKAS_ENGAGED1": steer_req,
+      "LKAS_ENGAGED": steer_req,
       "LKAS_LINE_ACTIVE": steer_req,
       "STEER_CMD": steer_cmd,
       "LKA_ENABLE": 1,
@@ -159,7 +159,7 @@ class TestProtonSafety(unittest.TestCase):
   def test_adas_lkas_steer_consistency(self):
     self.assertTrue(self._tx(self._adas_lkas(steer_req=True, steer_cmd=100)))
     bad = self._pack("ADAS_LKAS", BUS_MAIN, {
-      "LKAS_ENGAGED1": True,
+      "LKAS_ENGAGED": True,
       "LKAS_LINE_ACTIVE": False,
       "STEER_CMD": 0,
       "LKA_ENABLE": 1,
@@ -234,7 +234,7 @@ class TestProtonSafety(unittest.TestCase):
     self.assertTrue(self._tx(self._adas_lkas(steer_req=True, steer_cmd=100)))
     self.assertEqual(-1, self.safety.safety_fwd_hook(BUS_CAMERA, ADAS_LKAS_ADDR))
     bad = self._pack("ADAS_LKAS", BUS_MAIN, {
-      "LKAS_ENGAGED1": True,
+      "LKAS_ENGAGED": True,
       "LKAS_LINE_ACTIVE": False,
       "STEER_CMD": 0,
     })

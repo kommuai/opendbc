@@ -1,3 +1,5 @@
+import math
+
 from opendbc.car.crc import CRC8H2F
 
 
@@ -25,23 +27,25 @@ def create_can_steer_command(packer, steer, steer_req, wheel_touch_warning, whee
                              lks_aux, lks_audio, lks_tactile, lks_assist_mode, lka_enable, ldw_steering,
                              new_lka):
 
+  steer_cmd = abs(steer) if steer_req else 0
   values = {
     "LKA_ENABLE": lka_enable,
-    "LKAS_ENGAGED1": steer_req,
+    "LKAS_ENGAGED": steer_req,
     "LKAS_LINE_ACTIVE": steer_req,
-    "STEER_CMD": abs(steer) if steer_req else 0,
+    "STEER_CMD": steer_cmd,
     "STEER_DIR": steer <= 0,
     "LDW_READY": 1,
     "LDW_STEERING": ldw_steering,
     "SET_ME_1": 1,
-    "SET_ME_1_2": new_lka, # Currently only for X90, pre-FL X50 needs to be False or LKS cannot be changed
+    "NEW_LKA": new_lka, # Currently only for X90, pre-FL X50 needs to be False or LKS cannot be changed
+    # Keep the dashboard LKS icon on; passing stock status makes it flash.
     "LKS_STATUS": 1,
     "STOCK_LKS_AUX": lks_aux,
     "LKS_WARNING_AUDIO_TYPE": lks_audio,
     "LKS_WARNING_TACTILE_TYPE": lks_tactile,
     "LKS_ASSIST_MODE": lks_assist_mode,
     "HAND_ON_WHEEL_WARNING": wheel_touch_warning,
-    "WHEEL_WARNING_CHIME": wheel_touch_warning_2,
+    "HAND_ON_WHEEL_WARNING_2": wheel_touch_warning_2,
   }
 
   return packer.make_can_msg("ADAS_LKAS", 0, values)
@@ -51,29 +55,34 @@ def create_acc_cmd(packer, accel_cmd, long_active, gas_override, car_standstill,
 
   active = gas_override or long_active # long_active is False when gas override, so gas override needs to be checked first.
   car_standstill = car_standstill and long_active and not gas_override # Pass stock values to make resume work.
-  cmd = stock_values["CMD"] if gas_override or car_standstill else 0 if not long_active else accel_cmd
+  cmd = stock_values["CMD"] if (use_stock_cmd := gas_override or car_standstill) else 0 if not long_active else accel_cmd
+  cmd_aux_1, cmd_aux_2 = cmd, cmd
 
+  # Match CANPacker's command quantisation before selecting the motion mode.
+  cmd_signal = packer.dbc.name_to_msg["ACC_CMD"].sigs["CMD"]
+  motion_cmd = math.floor((cmd - cmd_signal.offset) / cmd_signal.factor + 0.5) * cmd_signal.factor + cmd_signal.offset
   values = {
     "ACC_REQ": stock_values["ACC_REQ"] if car_standstill else active,
     "CRUISE_DISABLED": not active,
     "CMD": cmd,
-    "CMD_OFFSET1": cmd,
-    "CMD_OFFSET2": cmd,
+    # Keep stock companion bytes when the main command is also stock-derived.
+    "CMD_AUX_1": cmd_aux_1,
+    "CMD_AUX_2": cmd_aux_2,
     "SET_ME_1": 1,
 
-    # Affects X50 engine rpm when standstill; if value too low, S70 ACC does not allow car to move.
-    # The value is a lot different on X50 and S70, so the stock value should be passed.
-    "SET_ME_X6A": stock_values["SET_ME_X6A"],
+    # This byte affects X50 standstill RPM and S70 pull-away; its values differ, so pass stock.
+    # Stock S70 also commonly sets unlabelled bit 45. Its purpose is unverified.
+    "ACC_AUX_BYTE": stock_values["ACC_AUX_BYTE"],
 
     # Not sure
     "STANDSTILL_REQ": stock_values["STANDSTILL_REQ"],
     "STATIONARY": car_standstill and stock_values["STATIONARY"],
     "UNKNOWN1": car_standstill and stock_values["UNKNOWN1"],
 
-    # Affects resume, not sure about if it affects acceleration.
-    "MOTION_CONTROL": (
-      stock_values["MOTION_CONTROL"] if gas_override or car_standstill else
-      4 if (not long_active or cmd < 0) else 6 if cmd > 0 else 1
+    # Affects resume; its effect on acceleration is unclear. Use the encoded command while moving.
+    "ACC_MOTION_MODE": (
+      stock_values["ACC_MOTION_MODE"] if use_stock_cmd else
+      4 if (not long_active or motion_cmd < 0) else 6 if motion_cmd > 0 else 1
     ),
 
     "ACCEL_ALLOWED": stock_values["ACCEL_ALLOWED"] if car_standstill or not long_active else 1, # 0 blocks ACC acceleration
@@ -92,7 +101,7 @@ def send_buttons(packer, send_cruise=True):
       "SET_BUTTON": 0,
       "RES_BUTTON": 1,
       "NEW_SIGNAL_1": 1,
-      "NEW_SIGNAL_2": 1,
+      "RES_AUX": 1,
       "SET_ME_BUTTON_PRESSED": 1,
     }
 

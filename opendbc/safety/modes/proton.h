@@ -126,7 +126,7 @@ static bool proton_tx_hook(const CANPacket_t *msg) {
   const int addr = (int)msg->addr;
 
   if (addr == (int)PROTON_ADAS_LKAS) {
-    bool steer_req = GET_BIT(msg, 12U);    // LKAS_ENGAGED1
+    bool steer_req = GET_BIT(msg, 12U);    // LKAS_ENGAGED
     bool line_active = GET_BIT(msg, 25U);  // LKAS_LINE_ACTIVE
     uint32_t steer_cmd = (GET_BYTES_LE(msg, 4, 2) >> 5) & 0x7FFU;  // STEER_CMD
 

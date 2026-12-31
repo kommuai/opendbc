@@ -4,8 +4,9 @@ from unittest.mock import patch
 from opendbc.car.lateral import apply_driver_steer_torque_limits
 from opendbc.car.proton.carcontroller import CarController
 import opendbc.car.proton.carcontroller as proton_carcontroller
-from opendbc.car.proton.protoncan import proton_cruise_enabled, proton_should_send_acc_cmd
+from opendbc.car.proton.protoncan import create_acc_cmd, proton_cruise_enabled, proton_should_send_acc_cmd
 from opendbc.car.proton.values import CAR, CarControllerParams
+from opendbc.can.dbc import DBC
 
 
 def test_proton_driver_torque_limiter_uses_raw_signal_scale():
@@ -59,3 +60,46 @@ def test_inactive_longitudinal_control_does_not_send_acc_cmd():
   assert proton_should_send_acc_cmd(True, False)
   assert proton_should_send_acc_cmd(False, True)
   assert proton_should_send_acc_cmd(True, True)
+
+
+def _stock_acc_values():
+  return {
+    "ACC_REQ": 1, "CMD": -31, "CMD_AUX_1": -32, "CMD_AUX_2": -28,
+    "SET_ME_1": 1, "ACC_AUX_BYTE": 121, "STANDSTILL_REQ": 1,
+    "STATIONARY": 1, "UNKNOWN1": 1, "ACC_MOTION_MODE": 5,
+    "ACCEL_ALLOWED": 1, "BRAKE_ENGAGED": 0, "RISING_ENGAGE": 0,
+  }
+
+
+class _AccPacker:
+  def __init__(self):
+    self.dbc = DBC("proton_general_pt")
+
+  def make_can_msg(self, name, bus, values):
+    assert (name, bus) == ("ACC_CMD", 0)
+    return values
+
+
+def test_proton_acc_aux_commands_follow_generated_cmd():
+  stock = _stock_acc_values()
+  packer = _AccPacker()
+
+  moving = create_acc_cmd(packer, 32, True, False, False, stock)
+  assert (moving["CMD"], moving["CMD_AUX_1"], moving["CMD_AUX_2"]) == (32, 32, 32)
+
+  gas_override = create_acc_cmd(packer, 32, False, True, False, stock)
+  assert (gas_override["CMD"], gas_override["CMD_AUX_1"], gas_override["CMD_AUX_2"]) == (-31, -31, -31)
+
+  standstill = create_acc_cmd(packer, 32, True, False, True, stock)
+  assert (standstill["CMD"], standstill["CMD_AUX_1"], standstill["CMD_AUX_2"]) == (-31, -31, -31)
+
+
+def test_proton_motion_mode_uses_dbc_quantized_command():
+  packer = _AccPacker()
+  stock = _stock_acc_values()
+
+  for cmd in (-0.49, 0.49):
+    values = create_acc_cmd(packer, cmd, True, False, False, stock)
+    assert values["ACC_MOTION_MODE"] == 1
+
+  assert create_acc_cmd(packer, 0.51, True, False, False, stock)["ACC_MOTION_MODE"] == 6
