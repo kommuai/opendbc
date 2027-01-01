@@ -1,6 +1,12 @@
 #ifndef SAFETY_MODES_BYD_H
 #define SAFETY_MODES_BYD_H
 
+#define BYD_SAFETY_PARAM_ATTO_3            1U
+#define BYD_SAFETY_PARAM_STOCK_ACC         2U
+#define BYD_SAFETY_PARAM_CAM_LKA_OP_LONG  3U
+#define BYD_SAFETY_PARAM_SONG_PLUS_DMI     4U
+#define BYD_SAFETY_PARAM_SEALION8_DMI      6U
+
 #include "opendbc/safety/declarations.h"
 
 static uint8_t byd_get_counter(const CANPacket_t *msg) {
@@ -352,38 +358,33 @@ static safety_config byd_init(uint16_t param) {
 
   // Match the physical wheel speed calibration in the BYD camera LKA profiles.
   safety.byd_packed_wheel_speed_factor = 1.0f;
-  if (param == 2U) {
+  if (param == BYD_SAFETY_PARAM_STOCK_ACC) {
     safety.byd_packed_wheel_speed_factor = 0.6336f;
-  } else if ((param == 1U) || (param == 3U) || (param == 7U)) {
+  } else if ((param == BYD_SAFETY_PARAM_ATTO_3) || (param == BYD_SAFETY_PARAM_CAM_LKA_OP_LONG)) {
     safety.byd_packed_wheel_speed_factor = 0.66f;
   }
 
-  if (param == 1U) {
+  if (param == BYD_SAFETY_PARAM_ATTO_3) {
     safety.byd_steering_torque_spoof = true;
     safety.byd_pedal_gas = true;
     cfg = BUILD_SAFETY_CFG(byd_rx_checks, BYD_TX_MSGS);
-  } else if (param == 2U) {
+  } else if (param == BYD_SAFETY_PARAM_STOCK_ACC) {
     safety.byd_alt_engage = true;
     safety.byd_steering_torque_spoof = true;
     safety.byd_pedal_gas = true;
     safety.byd_relax_controls = true;
     safety.byd_stock_long = true;
     cfg = BUILD_SAFETY_CFG(byd_rx_checks, BYD_TX_MSGS_STOCK_LONG);
-  } else if ((param == 3U) || (param == 7U)) {
+  } else if ((param == BYD_SAFETY_PARAM_CAM_LKA_OP_LONG)) {
     safety.byd_alt_engage = true;
     safety.byd_steering_torque_spoof = true;
     safety.byd_pedal_gas = true;
     cfg = BUILD_SAFETY_CFG(byd_rx_checks, BYD_TX_MSGS);
-  } else if (param == 5U) {
-    safety.byd_alt_engage = true;
-    safety.byd_steering_torque_spoof = true;
-    safety.byd_stock_long = true;
-    cfg = BUILD_SAFETY_CFG(byd_rx_checks, BYD_TX_MSGS_STOCK_LONG);
-  } else if (param == 6U) {
+  } else if (param == BYD_SAFETY_PARAM_SEALION8_DMI) {
     safety.byd_sealion8_dmi = true;
     safety.byd_steering_torque_spoof = true;
     cfg = BUILD_SAFETY_CFG(byd_rx_checks_sealion8_dmi, BYD_TX_MSGS_SEALION8_DMI);
-  } else if (param == 4U) {
+  } else if (param == BYD_SAFETY_PARAM_SONG_PLUS_DMI) {
     safety.byd_mpc_lka_engage = true;
     safety.byd_relax_controls = true;
     cfg = BUILD_SAFETY_CFG(byd_rx_checks_mpc_lka, BYD_MPC_LKA_TX_MSGS);

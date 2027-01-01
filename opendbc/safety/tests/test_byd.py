@@ -4,6 +4,7 @@ import unittest
 import numpy as np
 
 from opendbc.car.byd.carcontroller_cam_lka import get_safety_CP
+from opendbc.car.byd.values import BydSafetyParam
 from opendbc.car.byd.carcontroller_cam_lka import CarController as CamLkaCarController
 from opendbc.car.byd.values import CarControllerParams
 from opendbc.car.lateral import get_max_angle_delta_vm, get_max_angle_vm
@@ -101,7 +102,7 @@ class TestBydSafety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
 
   def test_cam_lka_controller_command_matches_vm_safety_at_recorded_speed(self):
     # The host and Panda must use the same calibrated speed for the angle envelope.
-    self.safety.set_safety_hooks(self.SAFETY_MODEL, 7)
+    self.safety.set_safety_hooks(self.SAFETY_MODEL, int(BydSafetyParam.CAM_LKA_OP_LONG))
     self.safety.init_tests()
     speed = 6.65  # CarState speed includes the 0.66 wheelSpeedFactor.
     safety_speed = speed / 0.66  # Panda decodes the unscaled 0x1F0 wheel speed.
@@ -208,7 +209,7 @@ class TestBydSafety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
 class TestBydCamLkaPedalGasSafety(common.SafetyTestBase):
   DBC = "byd_general_pt"
   SAFETY_MODEL = CarParams.SafetyModel.byd
-  SAFETY_PARAM = 7
+  SAFETY_PARAM = BydSafetyParam.CAM_LKA_OP_LONG
 
   def _drive_state_msg(self, raw_throttle=0, brake=False):
     return self.packer.make_can_msg_safety("DRIVE_STATE", 0, {
@@ -250,7 +251,7 @@ class TestBydCamLkaPedalGasSafety(common.SafetyTestBase):
     self.assertFalse(self.safety.get_controls_allowed())
 
   def test_atto3_acc_cmd_requires_engagement_to_leave_standby(self):
-    self.safety.set_safety_hooks(self.SAFETY_MODEL, 1)
+    self.safety.set_safety_hooks(self.SAFETY_MODEL, int(BydSafetyParam.ATTO_3))
     self.safety.init_tests()
 
     def stock_acc_cmd(requested=False):
@@ -272,7 +273,7 @@ class TestBydCamLkaPedalGasSafety(common.SafetyTestBase):
     self.assertFalse(self.safety.get_controls_allowed())
 
   def test_cam_lka_longitudinal_params_use_physical_pedal_gas(self):
-    for param in (1, 3, 7):
+    for param in (BydSafetyParam.ATTO_3, BydSafetyParam.CAM_LKA_OP_LONG):
       with self.subTest(param=param, case="actuator_throttle"):
         self.safety.set_safety_hooks(self.SAFETY_MODEL, param)
         self.safety.init_tests()

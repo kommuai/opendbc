@@ -11,7 +11,7 @@ from opendbc.car.byd.cam_lka_can import (
   send_buttons,
 )
 from opendbc.car.byd.values import (
-  DBC, CAR, CANBUS, BYD_OP_LONG_PLATFORMS, BYD_ATTO_STYLE_PLATFORMS, PLATFORM_CAM_LKA, ACCEL_MULT,
+  DBC, CAR, CANBUS, BYD_OP_LONG_PLATFORMS, BYD_ATTO_STYLE_PLATFORMS, PLATFORM_CAM_LKA,
 )
 from opendbc.car.byd.cam_lka_params import (
   CamLkaCarControllerParams as CarControllerParams, CamLkaSafetyControllerParams,
@@ -54,7 +54,7 @@ class CarController(CarControllerBase):
     self.last_apply_angle = 0
     self.prev_steer_req = False
     self.VM = VehicleModel(get_safety_CP())
-    self.accel_mult = ACCEL_MULT.get(CP.carFingerprint, 1)
+    self.accel_mult = 23
     self.lka_cooldown = 0
     self.prev_press = False
     self.prev_res_press = False

@@ -9,19 +9,8 @@ def generate():
   seal6 = """VERSION ""
 
 # BYD Seal 6 front radar (CAN-FD bus 1).
-# Reverse-engineered from stock logs (2026-07-16--06-20-47).
-# 16 object frames per cycle: 0x670..0x67f (64 bytes each), trigger on 0x67f.
-# Header/status: 0x64e (8B), 0x66f (16B) — not required for track parsing.
-#
-# VLEAD_KPH @ bit 112: DO NOT USE for control. Route 2026-07-17--01-30-08 shows
-# ~71% of "valid" tracks stuck at raw 11775 (~117.8 kph) and many at ~2560 (~25.6 kph)
-# sentinels. Treating these as absolute speed caused phantom braking. openpilot derives
-# vRel from LONG_DIST rate instead (see radar_interface.py).
-#
-# Range filtering (radar_interface.py):
-# - Publish dRel up to 160m with stricter lateral/persistence above 100m.
-# - Reject empty-slot sentinels: LONG_DIST >= 175m (~183–636m cluster).
-# - Reject ~144m ghost band (LONG_DIST 138–153m) — correlates with near vision, not far leads.
+# The 16 CAN frames at 0x670..0x67f each carry two radar records.
+# Retain the record layout and validity bits verified on the November 2026 Seal 6 routes.
 
 """ + radar_header("RADAR") + """BO_ 1614 RADAR_STATUS_A: 8 RADAR
  SG_ SCAN_INDEX : 0|8@1+ (1,0) [0|255] "" XXX
@@ -44,11 +33,16 @@ BO_ 1647 RADAR_STATUS_B: 16 RADAR
  SG_ ALEAD : 365|13@0- (0.01,0) [0|8191] "ms-2" XXX
  SG_ VLEAD : 368|15@0- (0.01,0) [0|32767] "ms-1" XXX
  SG_ LAT_RELATED : 413|15@0- (0.01,0) [0|32767] "" XXX"""
-  seal6_signals = """ SG_ SCAN_INDEX : 0|16@1+ (1,0) [0|65535] "" XXX
- SG_ TRACK_ID : 32|8@1+ (1,0) [0|255] "" XXX
- SG_ LONG_DIST : 64|16@1+ (0.01,0) [0|655.35] "m" XXX
- SG_ VLEAD_KPH : 112|16@1+ (0.01,0) [0|655.35] "kph" XXX
- SG_ LAT_DIST : 240|16@1- (0.01,0) [-327.68|327.67] "m" XXX"""
+  seal6_signals = """ SG_ DREL : 50|12@1+ (0.0625,0) [0|255.9375] "m" XXX
+ SG_ YREL : 64|10@1- (0.01,0) [-5.12|5.11] "m" XXX
+ SG_ AREL : 76|8@1- (0.03125,0) [-4|3.96875] "m/s2" XXX
+ SG_ VREL : 96|10@1- (0.03125,0) [-16|15.96875] "m/s" XXX
+ SG_ DREL_2 : 186|12@1+ (0.0625,0) [0|255.9375] "m" XXX
+ SG_ YREL_2 : 200|10@1- (0.01,0) [-5.12|5.11] "m" XXX
+ SG_ AREL_2 : 212|8@1- (0.03125,0) [-4|3.96875] "m/s2" XXX
+ SG_ VREL_2 : 232|10@1- (0.03125,0) [-16|15.96875] "m/s" XXX
+ SG_ VALID : 309|1@1+ (1,0) [0|1] "" XXX
+ SG_ VALID_2 : 371|1@1+ (1,0) [0|1] "" XXX"""
   for i in range(10):
     legacy += f"BO_ {0x280 + i} RADAR_TRACK_{i:02d}: 64 RADAR\n{legacy_signals}\n\n"
   for i in range(16):

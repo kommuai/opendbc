@@ -6,8 +6,9 @@ from opendbc.can import CANDefine, CANParser
 from opendbc.car import Bus, create_button_events
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.interfaces import CarStateBase
+from openpilot.common.params import Params
 from opendbc.car.byd.values import (
-  DBC, CANBUS, BydFlags, HUD_MULTIPLIER, LKASConfig, Params,
+  DBC, CANBUS, BydFlags, HUD_MULTIPLIER, LKASConfig,
   BYD_PERSONALITY_DISTANCE_VALUES, step_byd_distance_personality, update_byd_distance_personality,
 )
 

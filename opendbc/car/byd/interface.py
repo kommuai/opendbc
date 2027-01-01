@@ -8,7 +8,7 @@ from opendbc.car.byd.carcontroller_mpc_lka import CarController as MpcLkaCarCont
 from opendbc.car.byd.carstate_mpc_lka import CarState as MpcLkaCarState
 from opendbc.car.byd.radar_interface import RadarInterface
 from opendbc.car.byd.values import (
-  CAR, BydFlags, BYD_SEALION8_DMI_SAFETY_PARAM, BYD_SEAL6_SAFETY_PARAM, CANBUS, BYD_OP_LONG_PLATFORMS,
+  CAR, BydFlags, BydSafetyParam, CANBUS, BYD_OP_LONG_PLATFORMS,
   BYD_ATTO_STYLE_PLATFORMS,
 )
 
@@ -19,7 +19,7 @@ _ANGLE_PID = ([0.52, 0.43, 0.32], [1.5, 1.4, 1.1])
 class BydControlProfile:
   state_class: type
   controller_class: type
-  safety_param: int
+  safety_param: BydSafetyParam
   steer_control: structs.CarParams.SteerControlType = structs.CarParams.SteerControlType.angle
   wheel_speed_factor: float | None = None
   flags: int = 0
@@ -31,17 +31,18 @@ class BydControlProfile:
 
 
 _STOCK_ACC_PROFILE = BydControlProfile(
-  CamLkaCarState, CamLkaCarController, 2, radar_unavailable=True, wheel_speed_factor=0.6336,
+  CamLkaCarState, CamLkaCarController, BydSafetyParam.STOCK_ACC,
+  radar_unavailable=True, wheel_speed_factor=0.6336,
 )
 
 
 BYD_CONTROL_PROFILES: dict[str, BydControlProfile] = {
-  CAR.BYD_ATTO_3: BydControlProfile(CamLkaCarState, CamLkaCarController, 1),
-  CAR.BYD_M6: BydControlProfile(CamLkaCarState, CamLkaCarController, 3),
+  CAR.BYD_ATTO_3: BydControlProfile(CamLkaCarState, CamLkaCarController, BydSafetyParam.ATTO_3),
+  CAR.BYD_M6: BydControlProfile(CamLkaCarState, CamLkaCarController, BydSafetyParam.CAM_LKA_OP_LONG),
   CAR.BYD_SONG_PLUS_DMI_21: BydControlProfile(
     MpcLkaCarState,
     MpcLkaCarController,
-    4,
+    BydSafetyParam.SONG_PLUS_DMI,
     steer_control=structs.CarParams.SteerControlType.torque,
     flags=int(BydFlags.MPC_LKA | BydFlags.ACC_ON_ESC),
     pcm_cruise=True,
@@ -53,7 +54,7 @@ BYD_CONTROL_PROFILES: dict[str, BydControlProfile] = {
   CAR.BYD_SEAL6: BydControlProfile(
     CamLkaCarState,
     CamLkaCarController,
-    BYD_SEAL6_SAFETY_PARAM,
+    BydSafetyParam.CAM_LKA_OP_LONG,
     pcm_cruise=True,
   ),
   CAR.BYD_SHARK: _STOCK_ACC_PROFILE,
@@ -61,7 +62,7 @@ BYD_CONTROL_PROFILES: dict[str, BydControlProfile] = {
   CAR.BYD_SEALION8_DMI: BydControlProfile(
     CamLkaCarState,
     CamLkaCarController,
-    BYD_SEALION8_DMI_SAFETY_PARAM,
+    BydSafetyParam.SEALION8_DMI,
     pcm_cruise=True,
     radar_unavailable=True,
     wheel_speed_factor=0.696,
@@ -74,7 +75,6 @@ BYD_CONTROL_PROFILES: dict[str, BydControlProfile] = {
 def _configure_byd_params(ret: structs.CarParams, candidate: str) -> None:
   ret.brand = "byd"
   ret.safetyConfigs = [get_safety_config(structs.CarParams.SafetyModel.byd)]
-  ret.safetyConfigs[0].safetyParam = 0
   ret.steerLimitTimer = 0.6
   ret.steerActuatorDelay = 0.01
   ret.lateralTuning.init("pid")
@@ -90,7 +90,7 @@ def _configure_byd_params(ret: structs.CarParams, candidate: str) -> None:
 
   profile = BYD_CONTROL_PROFILES[candidate]
   ret.steerControlType = profile.steer_control
-  ret.safetyConfigs[0].safetyParam = profile.safety_param
+  ret.safetyConfigs[0].safetyParam = int(profile.safety_param)
   ret.flags |= profile.flags
   if profile.angle_pid_tuning:
     ret.lateralTuning.pid.kiV, ret.lateralTuning.pid.kpV = [list(_ANGLE_PID[0]), list(_ANGLE_PID[1])]

@@ -9,7 +9,7 @@ from opendbc.car import Bus
 from opendbc.car.byd.carcontroller_cam_lka import CarController
 from opendbc.car.byd.carstate_cam_lka import CarState
 from opendbc.car.byd.interface import CarInterface
-from opendbc.car.byd.values import CAR, CANBUS, DBC, BYD_SEALION8_DMI_SAFETY_PARAM
+from opendbc.car.byd.values import CAR, CANBUS, DBC, BydSafetyParam
 
 
 class TestSealion8Dmi(unittest.TestCase):
@@ -85,7 +85,7 @@ class TestSealion8Dmi(unittest.TestCase):
     self.assertTrue(self.CP.dashcamOnly)
     self.assertFalse(self.CP.openpilotLongitudinalControl)
     self.assertEqual(structs.CarParams.SafetyModel.byd, self.CP.safetyConfigs[0].safetyModel)
-    self.assertEqual(BYD_SEALION8_DMI_SAFETY_PARAM, self.CP.safetyConfigs[0].safetyParam)
+    self.assertEqual(BydSafetyParam.SEALION8_DMI, self.CP.safetyConfigs[0].safetyParam)
 
     controller = CarController(DBC[CAR.BYD_SEALION8_DMI], self.CP)
     self.assertIsNone(controller.sng)

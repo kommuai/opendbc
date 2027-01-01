@@ -5,8 +5,9 @@ from opendbc.car import Bus
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.byd.cam_lka_can import pack_lkas_hud_status_passthrough
 from opendbc.car.interfaces import CarStateBase
+from openpilot.common.params import Params
 from opendbc.car.byd.values import (
-  Params, BYD_PERSONALITY_DISTANCE_VALUES, step_byd_distance_personality, update_byd_distance_personality,
+  BYD_PERSONALITY_DISTANCE_VALUES, step_byd_distance_personality, update_byd_distance_personality,
   DBC, CANBUS, HUD_MULTIPLIER, CAR, BYD_OP_LONG_PLATFORMS, BYD_CAM_BUS_ACC_PLATFORMS,
   BYD_SEAL6_STYLE_ACC_AVAILABLE_PLATFORMS,
 )
