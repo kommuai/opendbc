@@ -55,7 +55,6 @@ non_tested_cars = [
   DNGA.PERODUA_ATIVA,
   DNGA.TOYOTA_VIOS,
   GEELY.GEELY_GALAXY_E5,
-  PROTON.PROTON_X70,  # no fleet rlog passes test_models CAN gate (>5000 frames) as of 2026-12-27
   CHERY.CHERY_JAECOO_J7_PHEV,
   CHERY.CHERY_JAECOO_J7_PETROL,
   CHERY.CHERY_TIGGO_8_PRO_2025,
@@ -385,6 +384,7 @@ routes = [
   CarTestRoute(f"{_GOLDEN}/2026-11-23--09-03-25", DNGA.PERODUA_ALZA),
   CarTestRoute("375fefb39d36c6c1/2026-11-23--08-17-28", PROTON.PROTON_X50, segment=47),
   CarTestRoute("2e68344ebb644046/2026-11-20--03-45-11", PROTON.PROTON_S70, segment=22),
+  CarTestRoute("e2eed9037197a64e/2026-12-30--00-30-14", PROTON.PROTON_X70, segment=107),
   CarTestRoute("9da1d7b5b46172c1/2026-12-07--02-55-39", PROTON.PROTON_X90, segment=0),
   CarTestRoute(f"{_GOLDEN}/2026-07-02--05-56-42", CHERY.CHERY_OMODA_5, segment=0),
   # Tiggo 8 22-24: seg 3 = disengaged CAN/CarState regression (manual driving, no OP TX in log).
