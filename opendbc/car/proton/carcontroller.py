@@ -100,8 +100,8 @@ class CarController(CarControllerBase):
     resume_edge = resume and not self.prev_resume
     res_edge = res_btn_pressed and not self.prev_res_btn_pressed
     gas_override = CS.out.gasPressed and CS.out.cruiseState.enabled
-    # The published resume state is false while shouldStop is true.
-    resume_allowed = CC.longActive and CS.out.standstill and resume and not gas_override
+    # Temporary test: allow a RES press while stopped even if the planner still requests a stop.
+    resume_allowed = CC.longActive and CS.out.standstill and not gas_override
     resume_in_progress = self.resume_phase is not None and (
       self.resume_phase < 2 or self.resume_mode_started_nanos is None or
       now_nanos - self.resume_mode_started_nanos < ACC_RESUME_MODE_PULSE_NS
