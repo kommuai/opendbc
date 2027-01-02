@@ -101,5 +101,6 @@ def send_buttons(packer, send_cruise=True):
 
 def create_steering_torque_spoof(packer, stock):
   addr, dat, bus = packer.make_can_msg("STEERING_TORQUE", 2, {**stock, "MAIN_TORQUE": 125})
-  dat = bytearray(dat); dat[7] = proton_checksum(addr, None, dat)
+  dat = bytearray(dat)
+  dat[7] = proton_checksum(addr, None, dat)
   return addr, bytes(dat), bus

@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from enum import Enum, IntFlag
+from typing import TypedDict
 
 from opendbc.car import CarSpecs, DbcDict, PlatformConfig, Platforms, dbc_dict
 from opendbc.car.docs_definitions import CarFootnote, Column
@@ -24,7 +25,16 @@ class CANBUS:
   radar_bus = 1
   cam_bus = 2
 
-PROTON_SUPPORT_COMMON_FIELDS = {
+class _ProtonSupportCommonFields(TypedDict):
+  acc_low_speed: bool
+  acc_speed_range: str
+  acc_stop_and_go: bool
+  lkc_torque: str
+  lkc_speed_range: str
+  max_steering_angle: str
+
+
+PROTON_SUPPORT_COMMON_FIELDS: _ProtonSupportCommonFields = {
   "acc_low_speed": True,
   "acc_speed_range": "0 - 150",
   "acc_stop_and_go": True,

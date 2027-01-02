@@ -72,7 +72,7 @@ def create_acc_command(packer, acc_req: bool, counter: int):
   })
 
 
-def _cam_payload_g(payload: bytes, idle: bytes, masks: list[int]) -> int:
+def _cam_payload_g(payload: bytes | bytearray, idle: bytes, masks: list[int]) -> int:
   x = 0
   for bi, (pb, ib) in enumerate(zip(payload, idle, strict=True)):
     diff = pb ^ ib
@@ -85,7 +85,7 @@ def _cam_payload_g(payload: bytes, idle: bytes, masks: list[int]) -> int:
   return x
 
 
-def _cam_chk16(counter_const: int, counter_masks: list[int], payload: bytes, idle: bytes,
+def _cam_chk16(counter_const: int, counter_masks: list[int], payload: bytes | bytearray, idle: bytes,
                payload_masks: list[int], b2: int) -> int:
   checksum = counter_const
   for bit, mask in enumerate(counter_masks):

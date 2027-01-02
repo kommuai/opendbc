@@ -1,3 +1,4 @@
+from opendbc.car import Bus
 from opendbc.car.structs import car
 from opendbc.can.packer import CANPacker
 
@@ -16,7 +17,7 @@ from opendbc.car.lateral import apply_std_steer_angle_limits, lowpass_steer_cmd
 class CarController(CarControllerBase):
   def __init__(self, dbc_names, CP):
     super().__init__(dbc_names, CP)
-    self.packer = CANPacker(DBC[CP.carFingerprint]["pt"])
+    self.packer = CANPacker(DBC[CP.carFingerprint][Bus.pt])
     self.steer_sign = geely_steering_deg_sign(CP)
     self.last_apply_angle = None
     self.lkas_counter = 0

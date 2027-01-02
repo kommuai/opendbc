@@ -3,10 +3,11 @@ import math
 from opendbc.can import CANDefine, CANParser
 from opendbc.car import Bus
 from opendbc.car.common.conversions import Conversions as CV
-from opendbc.car.byd.cam_lka_can import pack_lkas_hud_status_passthrough
+from opendbc.car.byd.bydcan import pack_lkas_hud_status_passthrough
 from opendbc.car.interfaces import CarStateBase
 from openpilot.common.params import Params
 from opendbc.car.byd.values import (
+  BydParamsWriter,
   BYD_PERSONALITY_DISTANCE_VALUES, step_byd_distance_personality, update_byd_distance_personality,
   DBC, CANBUS, HUD_MULTIPLIER, CAR, BYD_OP_LONG_PLATFORMS, BYD_CAM_BUS_ACC_PLATFORMS,
   BYD_SEAL6_STYLE_ACC_AVAILABLE_PLATFORMS,
@@ -18,7 +19,7 @@ SEALION8_MAX_WHEEL_SPEED_KPH = 300.0
 class CarState(CarStateBase):
   def __init__(self, CP):
     super().__init__(CP)
-    can_define = CANDefine(DBC[CP.carFingerprint]["pt"])
+    can_define = CANDefine(DBC[CP.carFingerprint][Bus.pt])
     self.shifter_values = can_define.dv["DRIVE_STATE"]["GEAR"]
     self.is_sealion8_dmi = CP.carFingerprint == CAR.BYD_SEALION8_DMI
 
@@ -42,7 +43,7 @@ class CarState(CarStateBase):
     self.distance_button_authoritative = False
     self.prev_inc_distance_btn = False
     self.prev_dec_distance_btn = False
-    self.params = Params()
+    self.params: BydParamsWriter = Params()
     self.cruise_standstill = False
     self.standstill_wait = False
     self.sng_pcm_idle = None
@@ -264,7 +265,7 @@ class CarState(CarStateBase):
       signals.append(("PEDAL_PRESSED", math.nan))
       signals.append(("YAW_SENSOR", math.nan))
 
-    return CANParser(DBC[CP.carFingerprint]["pt"], signals, CANBUS.main_bus)
+    return CANParser(DBC[CP.carFingerprint][Bus.pt], signals, CANBUS.main_bus)
 
   @staticmethod
   def get_cam_can_parser(CP):
@@ -280,4 +281,4 @@ class CarState(CarStateBase):
     # This Sealion 8 capture has full-rate copies on the PT bus and sparse stale
     # duplicates on bus 2. Keep reading these HUD/steering health fields from bus 0.
     bus = CANBUS.main_bus if CP.carFingerprint == CAR.BYD_SEALION8_DMI else CANBUS.cam_bus
-    return CANParser(DBC[CP.carFingerprint]["pt"], signals, bus)
+    return CANParser(DBC[CP.carFingerprint][Bus.pt], signals, bus)

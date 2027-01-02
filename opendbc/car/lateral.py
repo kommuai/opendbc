@@ -53,8 +53,8 @@ class AngleRateLimit:
 class AngleSteeringLimits:
   # uses apply_std_steer_angle_limits
   STEER_ANGLE_MAX: float
-  ANGLE_RATE_LIMIT_UP: tuple[list[float], list[float]]
-  ANGLE_RATE_LIMIT_DOWN: tuple[list[float], list[float]]
+  ANGLE_RATE_LIMIT_UP: tuple[list[float], list[float]] | AngleRateLimit
+  ANGLE_RATE_LIMIT_DOWN: tuple[list[float], list[float]] | AngleRateLimit
 
 
 @dataclass

@@ -362,6 +362,8 @@ static safety_config byd_init(uint16_t param) {
     safety.byd_packed_wheel_speed_factor = 0.6336f;
   } else if ((param == BYD_SAFETY_PARAM_ATTO_3) || (param == BYD_SAFETY_PARAM_CAM_LKA_OP_LONG)) {
     safety.byd_packed_wheel_speed_factor = 0.66f;
+  } else {
+    /* Keep the default factor for other profiles. */
   }
 
   if (param == BYD_SAFETY_PARAM_ATTO_3) {

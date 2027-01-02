@@ -40,7 +40,6 @@ class TestSeal6RadarInterface(unittest.TestCase):
     assert abs(out.points[0].yRel - 0.3) < 1e-6
     assert not scan(radar, 6, 0, index=1).points
 
-
   def test_stale_scan_publishes_error_once(self):
     radar = new_radar()
     for i in range(3):
@@ -51,9 +50,6 @@ class TestSeal6RadarInterface(unittest.TestCase):
       assert not out.points and out.errors.canError
       assert radar.update([]) is None
 
-
-
-
   def test_recycled_slot_uses_new_track_id(self):
     radar = new_radar()
     for i in range(3):
@@ -61,7 +57,6 @@ class TestSeal6RadarInterface(unittest.TestCase):
     track_id = out.points[0].trackId
     out = scan(radar, 3, (480 << 50) | (1 << 309))
     assert out.points[0].trackId != track_id
-
 
   def test_track_id_is_reused_when_object_changes_slot(self):
     radar = new_radar()
@@ -73,7 +68,6 @@ class TestSeal6RadarInterface(unittest.TestCase):
       out = scan(radar, i, payload, index=1)
     assert out.points[0].trackId == track_id
 
-
   def test_low_speed_side_return_rejected_after_center_confirmation(self):
     radar = new_radar()
     # Two records from the same frame, at 15 m centered and 4 m off center.
@@ -84,7 +78,6 @@ class TestSeal6RadarInterface(unittest.TestCase):
         assert len(out.points) == 2
     assert len(out.points) == 1
     assert abs(out.points[0].dRel - 15.375) < 1e-6
-
 
   def test_replay_clock_ignores_wall_time_and_clears_on_rewind(self):
     radar = new_radar()

@@ -24,7 +24,7 @@ class CarState(CarStateBase):
   def __init__(self, CP):
     super().__init__(CP)
     self.CP = CP
-    can_define = CANDefine(DBC[CP.carFingerprint]["pt"])
+    can_define = CANDefine(DBC[CP.carFingerprint][Bus.pt])
     self.shifter_values = can_define.dv["TRANSMISSION"]["GEAR"]
 
     self.is_cruise_latch = False
@@ -271,7 +271,7 @@ class CarState(CarStateBase):
     if CP.carFingerprint in HYBRID_CAR:
       signals.append(("PCM_BUTTONS_HYBRID", 30))
 
-    return CANParser(DBC[CP.carFingerprint]["pt"], signals, CANBUS.main_bus)
+    return CANParser(DBC[CP.carFingerprint][Bus.pt], signals, CANBUS.main_bus)
 
   @staticmethod
   def get_cam_can_parser(CP):
@@ -282,4 +282,4 @@ class CarState(CarStateBase):
       ("ACC_BRAKE", 20),
     ]
 
-    return CANParser(DBC[CP.carFingerprint]["pt"], signals, CANBUS.cam_bus)
+    return CANParser(DBC[CP.carFingerprint][Bus.pt], signals, CANBUS.cam_bus)

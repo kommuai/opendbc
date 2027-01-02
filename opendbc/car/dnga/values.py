@@ -33,7 +33,7 @@ class Footnote(Enum):
   )
 
 
-def dnga_car(name: str, footnote: Footnote | None = None, kommu_supported: bool | None = None):
+def dnga_car(name: str, footnote: Footnote | None = None, kommu_supported: bool = False):
   return KommuCarDocs(
     name,
     "All",

@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from opendbc.car import get_safety_config, structs
-from opendbc.car.interfaces import CarInterfaceBase
+from opendbc.car.interfaces import CarControllerBase, CarInterfaceBase, CarStateBase
 from opendbc.car.byd.carcontroller_cam_lka import CarController as CamLkaCarController
 from opendbc.car.byd.carstate_cam_lka import CarState as CamLkaCarState
 from opendbc.car.byd.carcontroller_mpc_lka import CarController as MpcLkaCarController
@@ -17,8 +17,8 @@ _ANGLE_PID = ([0.52, 0.43, 0.32], [1.5, 1.4, 1.1])
 
 @dataclass(frozen=True)
 class BydControlProfile:
-  state_class: type
-  controller_class: type
+  state_class: type[CarStateBase]
+  controller_class: type[CarControllerBase]
   safety_param: BydSafetyParam
   steer_control: structs.CarParams.SteerControlType = structs.CarParams.SteerControlType.angle
   wheel_speed_factor: float | None = None
@@ -139,5 +139,6 @@ class CarInterface(CarInterfaceBase):
         else:
           continue
         if addr == 0x3B0 and src == bus and len(dat) >= 8 and not dat[0] & 0x18:
-          self.CS.sng_pcm_idle = bytes(dat)
+          if isinstance(self.CS, CamLkaCarState):
+            self.CS.sng_pcm_idle = bytes(dat)
     return super().update(can_packets)

@@ -370,7 +370,7 @@ class CarState(CarStateBase):
       msgs = J7_PETROL_PT_PARSER_MSGS
     else:
       msgs = PT_PARSER_MSGS
-    parser = CANParser(DBC[CP.carFingerprint]["pt"], msgs, CANBUS.main_bus)
+    parser = CANParser(DBC[CP.carFingerprint][Bus.pt], msgs, CANBUS.main_bus)
     if CP.carFingerprint == CAR.CHERY_JETOUR_T1_IDM_PHEV:
       parser.message_states[0x360].ignore_alive = True
     return parser
@@ -378,7 +378,7 @@ class CarState(CarStateBase):
   @staticmethod
   def get_cam_can_parser(CP):
     if CP.carFingerprint == CAR.CHERY_JETOUR_T1_IDM_PHEV:
-      parser = CANParser(DBC[CP.carFingerprint]["pt"], JETOUR_CAM_PARSER_MSGS, CANBUS.cam_bus)
+      parser = CANParser(DBC[CP.carFingerprint][Bus.pt], JETOUR_CAM_PARSER_MSGS, CANBUS.cam_bus)
       parser.message_states[0x307].ignore_counter = True
       parser.message_states[0x307].ignore_checksum = True
       return parser
@@ -387,13 +387,13 @@ class CarState(CarStateBase):
     elif CP.carFingerprint == CAR.CHERY_ICAUR_03:
       msgs = ICAUR_CAM_PARSER_MSGS
     elif CP.carFingerprint == CAR.CHERY_TIGGO_8_PRO_2022_2024:
-      return CANParser(DBC[CP.carFingerprint]["pt"], TIGGO22_CAM_PARSER_MSGS, CANBUS.tiggo22_cam_bus)
+      return CANParser(DBC[CP.carFingerprint][Bus.pt], TIGGO22_CAM_PARSER_MSGS, CANBUS.tiggo22_cam_bus)
     else:
       msgs = CAM_PARSER_MSGS
-    return CANParser(DBC[CP.carFingerprint]["pt"], msgs, CANBUS.cam_bus)
+    return CANParser(DBC[CP.carFingerprint][Bus.pt], msgs, CANBUS.cam_bus)
 
   @staticmethod
   def get_tiggo22_lk_parser(CP):
-    parser = CANParser(DBC[CP.carFingerprint]["pt"], TIGGO22_LK_PARSER_MSGS, CANBUS.tiggo22_lk_bus)
+    parser = CANParser(DBC[CP.carFingerprint][Bus.pt], TIGGO22_LK_PARSER_MSGS, CANBUS.tiggo22_lk_bus)
     relax_message_integrity(parser, TIGGO22_LK_PARSER_BYPASS)
     return parser

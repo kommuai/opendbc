@@ -80,7 +80,7 @@ class SimMetrics:
 
 
 def make_cp():
-  return CarInterface.get_params(CAR.CHERY_TIGGO_8_PRO_2022_2024, [], [], False, False, False)
+  return CarInterface.get_params(CAR.CHERY_TIGGO_8_PRO_2022_2024, {}, [], False, False, False)
 
 
 def stock_pid_step(lat_pid, ff_factor, get_ff, car, VM, params, desired_curvature):
@@ -263,12 +263,12 @@ def logged_stock_metrics(seg: int) -> SimMetrics:
 
 
 def print_row(name: str, m: SimMetrics) -> None:
-  print(
-    f'  {name:8s} n={m.n:5d} |err|={m.mean_abs_error:.3f}° oppose={m.oppose_pct:4.1f}% '
-    f'|P|={m.mean_abs_p:.3f} |I|={m.mean_abs_i:.3f} |F|={m.mean_abs_f:.3f} |T|={m.mean_abs_torque:.3f} '
-    f'hunt={m.hunt_pct:4.1f}% flips/100={m.error_flips_per_100:4.1f} ΔTσ={m.torque_delta_sigma:.4f} '
-    f'eps_mis={m.eps_mismatch_pct:4.2f}%'
-  )
+  print(''.join((
+    f'  {name:8s} n={m.n:5d} |err|={m.mean_abs_error:.3f}° oppose={m.oppose_pct:4.1f}% ',
+    f'|P|={m.mean_abs_p:.3f} |I|={m.mean_abs_i:.3f} |F|={m.mean_abs_f:.3f} |T|={m.mean_abs_torque:.3f} ',
+    f'hunt={m.hunt_pct:4.1f}% flips/100={m.error_flips_per_100:4.1f} ΔTσ={m.torque_delta_sigma:.4f} ',
+    f'eps_mis={m.eps_mismatch_pct:4.2f}%',
+  )))
 
 
 def main() -> None:

@@ -2,7 +2,9 @@
 import unittest
 from unittest.mock import patch
 
-from opendbc.car.byd import cam_lka_can
+from opendbc.car import Bus
+
+from opendbc.car.byd import bydcan as cam_lka_can
 from opendbc.car.byd.carcontroller_cam_lka import CarController as CamLkaCarController
 from opendbc.car.byd.interface import BYD_CONTROL_PROFILES, CarInterface
 from opendbc.car.byd.values import CAR, CANBUS, DBC, PLATFORM_CAM_LKA, BydSafetyParam
@@ -51,7 +53,7 @@ class TestBydTorqueSpoof(unittest.TestCase):
     }
 
     for car in PLATFORM_CAM_LKA:
-      dbc = DBC[car]["pt"]
+      dbc = DBC[car][Bus.pt]
       with self.subTest(car=car, dbc=dbc), patch.object(cam_lka_can, "_torque_spoof_state", initial_spoof_state.copy()):
         packer = CANPacker(dbc)
         parser = CANParser(dbc, [("STEERING_TORQUE", 0)], CANBUS.cam_bus)

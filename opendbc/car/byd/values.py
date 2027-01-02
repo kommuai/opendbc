@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from enum import IntEnum, IntFlag
+from typing import Protocol
 
 from opendbc.car import ACCELERATION_DUE_TO_GRAVITY, Bus, CarSpecs, PlatformConfig, Platforms
 from opendbc.car.lateral import AngleSteeringLimitsVM, ISO_LATERAL_ACCEL
@@ -164,7 +165,13 @@ BYD_DISTANCE_TO_PERSONALITY = {
 BYD_PERSONALITY_DISTANCE_VALUES = frozenset(BYD_DISTANCE_TO_PERSONALITY)
 
 
-def update_byd_distance_personality(params, prev_distance_val, distance_val, notify, disengage_notify=2):
+class BydParamsWriter(Protocol):
+  def put(self, key: str, dat: int, block: bool = False) -> None: ...
+
+
+def update_byd_distance_personality(
+  params: BydParamsWriter, prev_distance_val: int, distance_val: int, notify: int, disengage_notify: int = 2,
+) -> bool:
   # Ignore signal clears on disengage and duplicate or unmapped values.
   if (
     distance_val not in BYD_PERSONALITY_DISTANCE_VALUES or
@@ -177,7 +184,7 @@ def update_byd_distance_personality(params, prev_distance_val, distance_val, not
   return True
 
 
-def step_byd_distance_personality(params, distance_val, direction):
+def step_byd_distance_personality(params: BydParamsWriter, distance_val: int, direction: int) -> tuple[int, bool]:
   """Apply one distance-button press to the shared BYD distance/personality mapping."""
   if direction not in (-1, 1):
     return distance_val, False
@@ -190,3 +197,26 @@ def step_byd_distance_personality(params, distance_val, direction):
 
   update_byd_distance_personality(params, current_distance, next_distance, notify=0)
   return next_distance, True
+
+
+from opendbc.car.lateral import AngleSteeringLimits, AngleSteeringLimitsVM
+
+
+class CamLkaCarControllerParams:
+  # Camera branch limits: angle is sent at 50 Hz.
+  STEER_STEP = 2
+  STEER_ANGLE_MAX = 220.0
+  ANGLE_RATE_LIMIT_UP = ([0.0, 5.0, 15.0], [6.0, 4.0, 3.0])
+  ANGLE_RATE_LIMIT_DOWN = ([0.0, 5.0, 15.0], [8.0, 6.0, 4.0])
+  ANGLE_LIMITS = AngleSteeringLimits(STEER_ANGLE_MAX, ANGLE_RATE_LIMIT_UP, ANGLE_RATE_LIMIT_DOWN)
+
+
+class CamLkaSafetyControllerParams:
+  # The shared VM limiter additionally mirrors Panda's ISO accel/jerk envelope.
+  STEER_STEP = CarControllerParams.STEER_STEP
+  ANGLE_LIMITS = AngleSteeringLimitsVM(
+    CamLkaCarControllerParams.STEER_ANGLE_MAX,
+    MAX_LATERAL_ACCEL=CarControllerParams.ANGLE_LIMITS.MAX_LATERAL_ACCEL,
+    MAX_LATERAL_JERK=CarControllerParams.ANGLE_LIMITS.MAX_LATERAL_JERK,
+    MAX_ANGLE_RATE=CarControllerParams.ANGLE_LIMITS.MAX_ANGLE_RATE,
+  )

@@ -35,7 +35,7 @@ class Dir(Enum):
 class CarState(CarStateBase):
   def __init__(self, CP):
     super().__init__(CP)
-    can_define = CANDefine(DBC[CP.carFingerprint]["pt"])
+    can_define = CANDefine(DBC[CP.carFingerprint][Bus.pt])
     self.shifter_values = can_define.dv["TRANSMISSION"]["GEAR"]
     self.CP = CP
 
@@ -245,7 +245,7 @@ class CarState(CarStateBase):
       ("DOOR_RIGHT_SIDE", math.nan),
     ]
 
-    return CANParser(DBC[CP.carFingerprint]["pt"], signals, CANBUS.main_bus)
+    return CANParser(DBC[CP.carFingerprint][Bus.pt], signals, CANBUS.main_bus)
 
   @staticmethod
   def get_cam_can_parser(CP):
@@ -260,7 +260,7 @@ class CarState(CarStateBase):
       ("PCM_BUTTONS", math.nan),
     ]
 
-    parser = CANParser(DBC[CP.carFingerprint]["pt"], signals, CANBUS.cam_bus)
+    parser = CANParser(DBC[CP.carFingerprint][Bus.pt], signals, CANBUS.cam_bus)
     # Use panda safety CRC for ACC/LKAS; stock DBC CHECKSUM field does not match logged buses.
     relax_message_integrity(parser, (0x1A1, 0x1B0))
     return parser

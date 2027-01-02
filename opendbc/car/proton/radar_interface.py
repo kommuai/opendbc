@@ -3,6 +3,7 @@ import math
 
 from opendbc.can import CANParser
 from opendbc.car import Bus, structs
+from opendbc.car.can_definitions import CanData
 from opendbc.car.interfaces import RadarInterfaceBase
 from opendbc.car.proton.values import CANBUS, DBC
 
@@ -143,10 +144,9 @@ class RadarInterface(RadarInterfaceBase):
     self.creep_vrel_slots.discard(slot)
     self.pts.pop(slot, None)
 
-  def update(self, can_packets):
-    if self.rcp is not None and can_packets:
-      packets = can_packets if isinstance(can_packets[0], (list, tuple)) else [can_packets]
-      for _, frames in packets:
+  def update(self, can_strings: list[tuple[int, list[CanData]]]) -> structs.RadarDataT | None:
+    if self.rcp is not None and can_strings:
+      for _, frames in can_strings:
         for address, dat, src in frames:
           if src == CANBUS.radar_bus and (
             RADAR_A_START <= address < RADAR_A_START + RADAR_SLOT_COUNT
@@ -154,9 +154,9 @@ class RadarInterface(RadarInterfaceBase):
           ):
             self.raw_frames[address] = bytes(dat)
 
-    return super().update(can_packets)
+    return super().update(can_strings)
 
-  def _update(self, rcp, _updated_messages):
+  def _update(self, rcp: CANParser, updated_messages: set[int]) -> structs.RadarDataT | None:
     self.wake_cycles = min(self.wake_cycles + 1, RADAR_WAKE_CYCLES) if _has_live_radar_bus(self.raw_frames) else 0
     rr = self._decode_tracks(rcp) if self.wake_cycles >= RADAR_WAKE_CYCLES else None
     self.raw_frames.clear()
@@ -174,7 +174,10 @@ class RadarInterface(RadarInterfaceBase):
       a_msg = rcp.vl.get(a_addr)
       b_msg = rcp.vl.get(b_addr)
 
-      if None in (a_raw, b_raw, a_msg, b_msg) or _looks_invalid_a(a_raw) or _looks_invalid_b(b_raw):
+      if a_raw is None or b_raw is None or a_msg is None or b_msg is None:
+        self._mark_invalid(slot)
+        continue
+      if _looks_invalid_a(a_raw) or _looks_invalid_b(b_raw):
         self._mark_invalid(slot)
         continue
 

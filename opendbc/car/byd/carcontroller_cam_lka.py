@@ -1,11 +1,12 @@
 import numpy as np
 
 from opendbc.can.packer import CANPacker
+from opendbc.car import Bus
 
-from opendbc.car.byd.cam_lka_can import (
+from opendbc.car.byd.bydcan import (
   create_accel_command,
   create_can_steer_command,
-  create_lkas_hud,
+  create_cam_lkas_hud,
   create_resume_sequence,
   create_steering_torque_spoof_camera,
   send_buttons,
@@ -13,7 +14,7 @@ from opendbc.car.byd.cam_lka_can import (
 from opendbc.car.byd.values import (
   DBC, CAR, CANBUS, BYD_OP_LONG_PLATFORMS, BYD_ATTO_STYLE_PLATFORMS, PLATFORM_CAM_LKA,
 )
-from opendbc.car.byd.cam_lka_params import (
+from opendbc.car.byd.values import (
   CamLkaCarControllerParams as CarControllerParams, CamLkaSafetyControllerParams,
 )
 
@@ -48,7 +49,7 @@ SNG_RESUME_STEP_FRAMES = 5  # 50 ms at 100 Hz
 class CarController(CarControllerBase):
   def __init__(self, dbc_names, CP):
     super().__init__(dbc_names, CP)
-    self.packer = CANPacker(DBC[CP.carFingerprint]["pt"])
+    self.packer = CANPacker(DBC[CP.carFingerprint][Bus.pt])
 
     self.lka_active = False
     self.last_apply_angle = 0
@@ -280,7 +281,7 @@ class CarController(CarControllerBase):
       )
       if self.frame % 2 == 0:
         can_sends.append(
-          create_lkas_hud(
+          create_cam_lkas_hud(
             self.packer,
             lat_active,
             CS.lss_state,

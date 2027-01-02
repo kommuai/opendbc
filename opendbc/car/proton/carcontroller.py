@@ -2,6 +2,7 @@ import numpy as np
 from time import monotonic
 
 from opendbc.can.packer import CANPacker
+from opendbc.car import Bus
 from opendbc.car.sng_helper import SngHelper
 from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.lateral import apply_driver_steer_torque_limits
@@ -28,7 +29,7 @@ except (ImportError, ModuleNotFoundError):
 class CarController(CarControllerBase):
   def __init__(self, dbc_names, CP):
     super().__init__(dbc_names, CP)
-    self.packer = CANPacker(DBC[CP.carFingerprint]["pt"])
+    self.packer = CANPacker(DBC[CP.carFingerprint][Bus.pt])
     self.params = CarControllerParams(self.CP)
 
     self.last_steer = 0

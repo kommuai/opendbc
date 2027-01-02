@@ -5,7 +5,7 @@ import numpy as np
 
 from opendbc.can.packer import CANPacker
 from opendbc.car.common.conversions import Conversions as CV
-from opendbc.car import DT_CTRL, rate_limit
+from opendbc.car import Bus, DT_CTRL, rate_limit
 from opendbc.car.can_definitions import CanData
 from opendbc.car.dnga.dngacan import (
   BRAKE_DECEL_CMD_MAX,
@@ -85,7 +85,7 @@ class CarController(CarControllerBase):
   def __init__(self, dbc_names, CP):
     super().__init__(dbc_names, CP)
     self.params = CarControllerParams(CP)
-    self.packer = CANPacker(DBC[CP.carFingerprint]["pt"])
+    self.packer = CANPacker(DBC[CP.carFingerprint][Bus.pt])
 
     self.last_steer = 0
     self.last_pump = 0.0

@@ -34,7 +34,6 @@ from opendbc.car.perodua_qve.values import (
   GAS_THRESHOLD,
   PARSER_MSGS,
   PCM_BTN_SET_MASK,
-  QVE_FOLLOW_DISTANCE_BARS,
   QVE_FOLLOW_HUD_B3_TO_BARS,
   qve_follow_distance_bars,
   EPS_TORQUE_BASELINE,
@@ -147,7 +146,6 @@ class CarState(CarStateBase):
     b3_pedal = (b3 - BRAKE_B3_IDLE) / BRAKE_B3_RANGE
     b5_pedal = (b5 - BRAKE_B5_IDLE) / BRAKE_B5_RANGE
     return float(min(1.0, max(0.0, max(b3_pedal, b5_pedal))))
-
 
   @staticmethod
   def _cam_counter_if_seen(cp_cam, msg_name: str, addr: int) -> int | None:
@@ -296,11 +294,11 @@ class CarState(CarStateBase):
   @staticmethod
   def get_can_parser(CP):
     # All PT sensor parsing on bus 1 (see CANBUS.pt).
-    return CANParser(DBC[CP.carFingerprint]["pt"], PARSER_MSGS, CANBUS.pt)
+    return CANParser(DBC[CP.carFingerprint][Bus.pt], PARSER_MSGS, CANBUS.pt)
 
   @staticmethod
   def get_cam_can_parser(CP):
-    return CANParser(DBC[CP.carFingerprint]["pt"], CAM_PARSER_MSGS, CANBUS.cam)
+    return CANParser(DBC[CP.carFingerprint][Bus.pt], CAM_PARSER_MSGS, CANBUS.cam)
 
   @staticmethod
   def get_can_parsers(CP):

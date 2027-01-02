@@ -1,7 +1,6 @@
 import math
-import os
 
-from opendbc.car import structs
+from opendbc.car import Bus, structs
 from opendbc.can.packer import CANPacker
 
 from opendbc.car import DT_CTRL
@@ -54,7 +53,7 @@ def t1_angle_limit(CS) -> float:
 class CarController(CarControllerBase):
   def __init__(self, dbc_names, CP):
     super().__init__(dbc_names, CP)
-    self.packer = CANPacker(DBC[CP.carFingerprint]["pt"])
+    self.packer = CANPacker(DBC[CP.carFingerprint][Bus.pt])
     self.last_apply_angle: float | None = None
     self.prev_brake_pressed = False
     self.prev_cruise_enabled = False

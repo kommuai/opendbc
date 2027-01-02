@@ -43,7 +43,7 @@ def test_geely_checksum_is_scoped_to_lkas():
 
 
 def test_no_output_safety_rejects_geely_lkas_frame(cp):
-  packer = CANPacker(DBC[cp.carFingerprint]["pt"])
+  packer = CANPacker(DBC[cp.carFingerprint][Bus.pt])
   addr, dat, bus = geelycan.create_lkas_command(packer, 5.0, True, 0.0)
 
   safety = libsafety_py.libsafety
@@ -53,7 +53,7 @@ def test_no_output_safety_rejects_geely_lkas_frame(cp):
 
 
 def _synthetic_frames(cp):
-  packer = CANPacker(DBC[cp.carFingerprint]["pt"])
+  packer = CANPacker(DBC[cp.carFingerprint][Bus.pt])
   frames = []
   for name, _ in PARSER_MSGS:
     if name == "PEDALS":
@@ -120,26 +120,26 @@ def test_lkas_checksum_rejects_other_addresses():
 
 
 def test_lkas_checksum(cp):
-  packer = CANPacker(DBC[cp.carFingerprint]["pt"])
+  packer = CANPacker(DBC[cp.carFingerprint][Bus.pt])
   sign = geely_steering_deg_sign(cp)
   _, dat, _ = geelycan.create_lkas_command(packer, 5.0, True, 0.0, sign, 3)
   d = bytearray(dat)
   assert geelycan.geely_lkas_0x33_checksum(d) == geelycan.geely_checksum(0x33, None, d)
   # packed frame must pass parser checksum validation
-  parser = CANParser(DBC[cp.carFingerprint]["pt"], [("LKAS", 50)], 0)
+  parser = CANParser(DBC[cp.carFingerprint][Bus.pt], [("LKAS", 50)], 0)
   parser.update([(0, [CanData(address=0x33, dat=dat, src=0)])])
   assert parser.can_valid
 
 
 def test_lkas_1bit_counters_toggle(cp):
-  packer = CANPacker(DBC[cp.carFingerprint]["pt"])
+  packer = CANPacker(DBC[cp.carFingerprint][Bus.pt])
   _, d0, _ = geelycan.create_lkas_command(packer, 0.0, True, 0.0, counter_1bit_1=0, counter_1bit_2=0)
   _, d1, _ = geelycan.create_lkas_command(packer, 0.0, True, 0.0, counter_1bit_1=1, counter_1bit_2=1)
   assert d0 != d1
 
 
 def test_steer_cmd_monotonic(cp):
-  packer = CANPacker(DBC[cp.carFingerprint]["pt"])
+  packer = CANPacker(DBC[cp.carFingerprint][Bus.pt])
   sign = geely_steering_deg_sign(cp)
   a = geelycan.create_lkas_command(packer, 0.0, True, 0.0, sign, 0)
   b = geelycan.create_lkas_command(packer, 10.0, True, 0.0, sign, 1)

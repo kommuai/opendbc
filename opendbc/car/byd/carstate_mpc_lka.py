@@ -8,6 +8,7 @@ from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.interfaces import CarStateBase
 from openpilot.common.params import Params
 from opendbc.car.byd.values import (
+  BydParamsWriter,
   DBC, CANBUS, BydFlags, HUD_MULTIPLIER, LKASConfig,
   BYD_PERSONALITY_DISTANCE_VALUES, step_byd_distance_personality, update_byd_distance_personality,
 )
@@ -18,7 +19,7 @@ ButtonType = structs.CarState.ButtonEvent.Type
 class CarState(CarStateBase):
   def __init__(self, CP):
     super().__init__(CP)
-    can_define = CANDefine(DBC[CP.carFingerprint]["pt"])
+    can_define = CANDefine(DBC[CP.carFingerprint][Bus.pt])
     self.shifter_values = can_define.dv["DRIVE_STATE"]["Gear"]
 
     self.lkas_prepared = False
@@ -35,7 +36,7 @@ class CarState(CarStateBase):
     self.distance_button_authoritative = False
     self.prev_inc_distance_btn = False
     self.prev_dec_distance_btn = False
-    self.params = Params()
+    self.params: BydParamsWriter = Params()
     self.btn_acc_cancel = 0
     self.btn_acc_set_reset = 0
 
@@ -171,7 +172,7 @@ class CarState(CarStateBase):
         ("ACC_CMD", 50),
       ]
 
-    return CANParser(DBC[CP.carFingerprint]["pt"], signals, CANBUS.main_bus)
+    return CANParser(DBC[CP.carFingerprint][Bus.pt], signals, CANBUS.main_bus)
 
   @staticmethod
   def get_cam_can_parser(CP):
@@ -185,4 +186,4 @@ class CarState(CarStateBase):
         ("ACC_CMD", 50),
       ]
 
-    return CANParser(DBC[CP.carFingerprint]["pt"], signals, CANBUS.cam_bus)
+    return CANParser(DBC[CP.carFingerprint][Bus.pt], signals, CANBUS.cam_bus)

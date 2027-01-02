@@ -256,9 +256,11 @@ class CANParser:
 
 def relax_message_integrity(parser: CANParser, addresses: int | Sequence[int], *, checksum: bool = True, counter: bool = True) -> None:
   """Ignore DBC checksum/counter checks for selected addresses (stock buses often disagree with DBC)."""
-  if isinstance(addresses, numbers.Integral):
-    addresses = (int(addresses),)
-  for addr in addresses:
+  if isinstance(addresses, Sequence):
+    address_sequence = addresses
+  else:
+    address_sequence = (int(addresses),)
+  for addr in address_sequence:
     state = parser.message_states.get(addr)
     if state is None:
       continue

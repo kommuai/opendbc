@@ -29,7 +29,9 @@ class TestGlobals(unittest.TestCase):
         # ELF and Mach-O writable sections, ltmp are Mach-O section labels
         names = re.findall(r" O (?:\.data|\.bss|__DATA,__data|__DATA,__bss|__DATA,__common)\s.*?(\S+)$", symbols, re.MULTILINE)
         writable = {n.removeprefix("_") for n in names if not n.startswith("ltmp")}
-        self.assertEqual(writable, {"safety_a", "safety_b", "current_copy", "safety_ts", "safety_redundancy_fault"})
+        expected = {"safety_a", "safety_b", "current_copy", "safety_ts",
+                    "safety_redundancy_fault", "ignore_ignition_line", "ignore_ignition_line_sticky"}
+        self.assertEqual(writable, expected)
 
   # only enter_controls() and exit_controls() write controls_allowed, so every engagement resets the heartbeat mismatches
   def test_controls_allowed_writes(self):

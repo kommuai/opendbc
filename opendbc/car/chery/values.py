@@ -1,5 +1,6 @@
 import math
 from enum import Enum
+from typing import TypedDict
 
 from opendbc.car import CarSpecs, PlatformConfig, Platforms, dbc_dict
 from opendbc.car.docs_definitions import CarFootnote, Column
@@ -137,8 +138,9 @@ CHERY_TIGGO22_SAFETY_PARAM = 16
 CHERY_JETOUR_SAFETY_PARAM = 32
 # Tiggo 8 Pro 2022-24: 0x220 STEER_CMD is EPS torque. High from stock cam max (11-bit).
 class Tiggo22SteerLimits:
+  STEER_STEP = LANE_KEEP_STEP
   STEER_MAX = 134
-  STEER_DELTA_UP = 8
+  STEER_DELTA_UP = 3
   STEER_DELTA_DOWN = 5
   STEER_DRIVER_ALLOWANCE = 15
   STEER_DRIVER_MULTIPLIER = 1
@@ -211,7 +213,16 @@ class Footnote(Enum):
   )
 
 
-CHERY_SUPPORT_COMMON_FIELDS = {
+class _CherySupportCommonFields(TypedDict):
+  kommu_supported: bool
+  acc_low_speed: bool
+  acc_speed_range: str
+  lkc_torque: str
+  lkc_speed_range: str
+  max_steering_angle: str
+
+
+CHERY_SUPPORT_COMMON_FIELDS: _CherySupportCommonFields = {
   "kommu_supported": True,
   "acc_low_speed": True,
   "acc_speed_range": "0 - 150",

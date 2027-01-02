@@ -27,16 +27,16 @@ def make_parser():
 
 class RecordingParams:
   def __init__(self):
-    self.writes = []
+    self.writes: list[tuple[str, int]] = []
 
-  def put(self, key, value):
-    self.writes.append((key, value))
+  def put(self, key: str, dat: int, block: bool = False) -> None:
+    self.writes.append((key, dat))
 
 
 class TestBydDistancePersonality(unittest.TestCase):
   def test_all_byd_dbc_distance_values_share_the_same_bar_encoding(self):
     expected = {1: "1BAR", 2: "2BAR", 3: "3BAR", 4: "4BAR"}
-    dbcs = {DBC[car]["pt"] for car in CAR} | {"byd_atto3"}
+    dbcs = {DBC[car][Bus.pt] for car in CAR} | {"byd_atto3"}
 
     for dbc in sorted(dbcs):
       with self.subTest(dbc=dbc):
@@ -68,7 +68,6 @@ class TestBydDistancePersonality(unittest.TestCase):
 
   def test_direct_write_profiles_use_the_same_personality_mapping(self):
     expected = {1: 0, 2: 1, 3: 2, 4: 2}
-
 
     for car in CAR:
       if car == CAR.BYD_SEAL6:

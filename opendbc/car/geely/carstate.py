@@ -70,7 +70,7 @@ class CarState(CarStateBase):
 
   @staticmethod
   def get_can_parser(CP):
-    return CANParser(DBC[CP.carFingerprint]["pt"], PARSER_MSGS, CANBUS.main_bus)
+    return CANParser(DBC[CP.carFingerprint][Bus.pt], PARSER_MSGS, CANBUS.main_bus)
 
   @staticmethod
   def get_can_parsers(CP):

@@ -5,6 +5,10 @@ BASEDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null && pwd)"
 
 # TODO: why doesn't uv do this?
 export PYTHONPATH=$BASEDIR
+OPENPILOT_DIR="$(dirname "$BASEDIR")"
+if [ -f "$OPENPILOT_DIR/openpilot/common/params.py" ]; then
+  export PYTHONPATH="$OPENPILOT_DIR:$PYTHONPATH"
+fi
 
 # *** dependencies install ***
 if ! command -v uv &>/dev/null; then
@@ -19,4 +23,4 @@ fi
 
 export UV_PROJECT_ENVIRONMENT="$BASEDIR/.venv"
 uv sync --all-extras --all-groups --inexact
-source "$PYTHONPATH/.venv/bin/activate"
+source "$BASEDIR/.venv/bin/activate"

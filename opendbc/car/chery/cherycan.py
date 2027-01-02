@@ -90,7 +90,7 @@ _PCM_BUTTON_FIELDS = ("ICC_TOGGLE", "CRUISE_BUTTON", "RES_BUTTON")
 def create_hud_override(packer, cam_hud: dict, counter: int):
   """Re-emit camera HUD on PT bus with the cancel/uncertain indicator forced off.
 
-  HANDS_ON_WHEEL_STEER (HUD 0x387 byte0 bit4) is actually the "ACC cancelled / hands-on
+  HANDS_ON_WHEEL_STEER (HUD 0x387 byte0 bit4) is actually the "ACC canceled / hands-on
   uncertain" indicator the cluster latches AFTER cruise drops — not the active hands-on-wheel
   warning during LKAS (that lives on STEER_STATUS 0x307 byte5 bit6). We still zero it here so
   spurious cancel-glyphs from the cam don't reach the cluster. Panda blocks camera HUD fwd

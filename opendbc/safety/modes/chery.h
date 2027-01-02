@@ -33,23 +33,23 @@ static int chery_t1_angle(const CANPacket_t *msg) {
   return (int)raw - CHERY_T1_ANGLE_ZERO;
 }
 
-static bool chery_t1_steering_ok(int ang) {
+static bool chery_t1_steering_ok(int angle) {
   static const AngleSteeringLimits limits = {.max_angle = 3600, .angle_deg_to_can = 10.0f, .frequency = 50U};
   static const struct lookup_t speed_limits = {{4.4444f, 5.5556f, 6.9444f}, {360.0f, 250.0f, 160.0f}};
   static const struct lookup_t high_speed_limits = {{6.9444f, 8.3333f, 8.3333f}, {160.0f, 120.0f, 120.0f}};
   const float speed = ((float)safety.vehicle_speed.min / VEHICLE_SPEED_FACTOR) - 1.0f;
-  const float max_angle = safety_interpolate((speed < 6.9444f) ? speed_limits : high_speed_limits, speed) * limits.angle_deg_to_can + 1.0f;
+  const float max_angle = (safety_interpolate((speed < 6.9444f) ? speed_limits : high_speed_limits, speed) * limits.angle_deg_to_can) + 1.0f;
   const int max_raw = (int)max_angle;
-  bool bad = !safety.controls_allowed || safety_max_limit_check(ang, max_raw, -max_raw);
+  bool bad = !safety.controls_allowed || safety_max_limit_check(angle, max_raw, -max_raw);
   if (safety.chery_t1_lk_active) {
-    bad = bad || safety_max_limit_check(ang, safety.desired_angle_last + CHERY_T1_ANGLE_STEP, safety.desired_angle_last - CHERY_T1_ANGLE_STEP);
+    bad = bad || safety_max_limit_check(angle, safety.desired_angle_last + CHERY_T1_ANGLE_STEP, safety.desired_angle_last - CHERY_T1_ANGLE_STEP);
   } else {
-    bad = bad || safety_max_limit_check(ang, safety.angle_meas.max + CHERY_T1_ANGLE_START, safety.angle_meas.min - CHERY_T1_ANGLE_START);
+    bad = bad || safety_max_limit_check(angle, safety.angle_meas.max + CHERY_T1_ANGLE_START, safety.angle_meas.min - CHERY_T1_ANGLE_START);
   }
   const bool rt_bad = rt_angle_rate_limit_check(limits);
   bad = bad || rt_bad;
   safety.chery_t1_lk_active = !bad;
-  safety.desired_angle_last = ang;
+  safety.desired_angle_last = angle;
   return !bad;
 }
 // PT-side messages that carry driver-torque / steering-input info. We block them
@@ -120,9 +120,10 @@ static void chery_rx_hook(const CANPacket_t *msg) {
     if (hud_bus_ok) {
       const uint8_t cruise_mode = (uint8_t)((msg->data[4] >> 2) & 0x7U);
       const uint8_t cruise_state = (uint8_t)(cruise_mode & 0x3U);
-      const bool cruise_engaged = safety_setup.chery_jetour_safety ?
-        ((cruise_mode == 3U) || (cruise_mode == 5U) || (cruise_mode == 6U) || (cruise_mode == 7U)) :
-        (cruise_state == 3U);
+      bool cruise_engaged = (cruise_state == 3U);
+      if (safety_setup.chery_jetour_safety) {
+        cruise_engaged = (cruise_mode == 3U) || (cruise_mode == 5U) || (cruise_mode == 6U) || (cruise_mode == 7U);
+      }
       pcm_cruise_check(cruise_engaged);
     }
   }
