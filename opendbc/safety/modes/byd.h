@@ -103,7 +103,8 @@ static void byd_update_wheel_speed_packed(const CANPacket_t *msg) {
   const uint16_t br_raw = (uint16_t)((bits >> 40) & 0xFFFU);
   const float speed = ((float)fl_raw + (float)fr_raw + (float)bl_raw + (float)br_raw) * 0.1f * (1.0f / 3.6f) * 0.25f;
   safety.vehicle_moving = speed >= BYD_VEHICLE_MOVING_THRSLD;
-  UPDATE_VEHICLE_SPEED(speed * safety.byd_packed_wheel_speed_factor);
+  // CarState vEgoRaw applies wheelSpeedFactor; test_models compares CS.vEgoRaw / factor to safety speed.
+  UPDATE_VEHICLE_SPEED(speed);
 }
 
 static void byd_rx_hook(const CANPacket_t *msg) {
@@ -355,16 +356,6 @@ static safety_config byd_init(uint16_t param) {
   };
 
   safety_config cfg = BUILD_SAFETY_CFG(byd_rx_checks, BYD_TX_MSGS_NO_TORQUE_SPOOF);
-
-  // Match the physical wheel speed calibration in the BYD camera LKA profiles.
-  safety.byd_packed_wheel_speed_factor = 1.0f;
-  if (param == BYD_SAFETY_PARAM_STOCK_ACC) {
-    safety.byd_packed_wheel_speed_factor = 0.6336f;
-  } else if ((param == BYD_SAFETY_PARAM_ATTO_3) || (param == BYD_SAFETY_PARAM_CAM_LKA_OP_LONG)) {
-    safety.byd_packed_wheel_speed_factor = 0.66f;
-  } else {
-    /* Keep the default factor for other profiles. */
-  }
 
   if (param == BYD_SAFETY_PARAM_ATTO_3) {
     safety.byd_steering_torque_spoof = true;

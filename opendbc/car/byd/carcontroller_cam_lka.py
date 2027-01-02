@@ -21,6 +21,7 @@ def get_safety_CP():
   from opendbc.car.byd.interface import CarInterface
   return CarInterface.get_non_essential_params("BYD_ATTO_3")
 from opendbc.car.vehicle_model import VehicleModel
+from opendbc.car.byd.sng_radar import make_sng_lead_ready_fn
 from opendbc.car.sng_helper import SngHelper
 from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.lateral import apply_steer_angle_limits_vm, lowpass_steer_cmd
@@ -67,10 +68,14 @@ class CarController(CarControllerBase):
     self.resume_sequence_next_frame = 0
     self.sng_saw_wait = False
     self.sng_tx_count = 0
-    self.sng = (
-      SngHelper(SNG_INITIAL_PRESS_DELAY_S)
-      if CP.carFingerprint not in BYD_OP_LONG_PLATFORMS and CP.carFingerprint != CAR.BYD_SEALION8_DMI else None
-    )
+    if CP.carFingerprint not in BYD_OP_LONG_PLATFORMS and CP.carFingerprint != CAR.BYD_SEALION8_DMI:
+      self.sng = SngHelper(SNG_INITIAL_PRESS_DELAY_S)
+      try:
+        self.sng._lead_ready_fn = make_sng_lead_ready_fn(self.sng)
+      except ImportError:
+        pass  # openpilot.cereal only on device; opendbc test_models runs without it
+    else:
+      self.sng = None
 
   def _start_sng_resume_sequence(self, CS):
     if not (idle := CS.sng_pcm_idle) or len(idle) < 8 or not (msgs := create_resume_sequence(self.packer, idle, self.button_send_bus)):
@@ -174,11 +179,12 @@ class CarController(CarControllerBase):
       meas_deg - MAX_STEER_ANGLE_OFFSET_DEG,
       meas_deg + MAX_STEER_ANGLE_OFFSET_DEG,
     ))
-    # Panda and CarState use calibrated wheel speed. Keep the Panda tolerance as headroom.
+    # Panda RX speed is before wheelSpeedFactor; CarState vEgoRaw includes the factor.
+    safety_speed = CS.out.vEgoRaw / self.CP.wheelSpeedFactor
     apply_angle = apply_steer_angle_limits_vm(
       requested_angle,
       self.last_apply_angle,
-      CS.out.vEgoRaw,
+      safety_speed,
       meas_deg,
       lat_active,
       CarControllerParams,

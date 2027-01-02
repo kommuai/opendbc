@@ -94,6 +94,10 @@ class RadarInterface(RadarInterfaceBase):
   def update(self, can_strings):
     if not self.t1:
       return super().update(can_strings)
+    # test_models passes one (logMonoTime, frames) batch; iterate as a single entry.
+    if (isinstance(can_strings, (list, tuple)) and len(can_strings) == 2
+        and isinstance(can_strings[0], (int, float)) and isinstance(can_strings[1], list)):
+      can_strings = [can_strings]
     received = False
     latest_t = None
     for entry in can_strings:

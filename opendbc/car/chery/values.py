@@ -71,12 +71,17 @@ PT_PARSER_MSGS = [
   ("SEATBELT_287", 50), ("SEATBELT_430", 50), ("BCM_STAT_412", math.nan),
   ("BCM_STAT_465", math.nan), ("LKAS_INFO", 50),
 ]
+# Jaecoo J7 PHEV / Tiggo 8 Pro 2025 fleet routes: stock PCM_BUTTONS (0x360) is not on PT bus 0.
+_PT_WITHOUT_PCM_BUTTONS = [(name, hz) for name, hz in PT_PARSER_MSGS if name != "PCM_BUTTONS"]
+J7_PHEV_PT_PARSER_MSGS = list(_PT_WITHOUT_PCM_BUTTONS)
+TIGGO_2025_PT_PARSER_MSGS = list(_PT_WITHOUT_PCM_BUTTONS)
 # Jaecoo J7 petrol: same PT signals as the PHEV, except gear and brake are the
 # Omoda messages (0x300 / 0x2E9). The PHEV 0x10D / 0x29A frames are not on this car.
 _J7_PETROL_MESSAGE_OVERRIDES = {"TRANSMISSION": "OMODA_TRANSMISSION", "BRAKE_PEDAL": "OMODA_BRAKE"}
 J7_PETROL_PT_PARSER_MSGS = [(_J7_PETROL_MESSAGE_OVERRIDES.get(name, name), hz) for name, hz in PT_PARSER_MSGS]
 CAM_PARSER_MSGS = [("HUD", 20), ("LANE_KEEP", 50), ("ACC_UNCERTAIN", 20)]
-JETOUR_PT_PARSER_MSGS = PT_PARSER_MSGS + [("T1_PT_107", math.nan), ("T1_PT_160", math.nan)]
+# Jetour: PCM on PT is extremely sparse in fleet logs — monitor aperiodically when present.
+JETOUR_PT_PARSER_MSGS = _PT_WITHOUT_PCM_BUTTONS + [("PCM_BUTTONS", math.nan), ("T1_PT_107", math.nan), ("T1_PT_160", math.nan)]
 JETOUR_CAM_PARSER_MSGS = CAM_PARSER_MSGS + [("STEER_STATUS", math.nan), ("T1_ACC_3A2", math.nan)]
 JETOUR_FOLLOW_RAW_TO_PERSONALITY = {1: 0, 2: 1, 3: 2}
 # iCaur PT: only bus-0 signals CarState reads. Do NOT require HUD/LANE_KEEP on PT —

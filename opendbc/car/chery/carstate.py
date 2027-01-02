@@ -21,6 +21,8 @@ from opendbc.car.chery.values import (
   ICAUR_STEERING_PRESSED_MIN_COUNT,
   ICAUR_STEERING_PRESSED_TORQUE,
   J7_PETROL_PT_PARSER_MSGS,
+  J7_PHEV_PT_PARSER_MSGS,
+  TIGGO_2025_PT_PARSER_MSGS,
   OMODA_BRAKE_PRESSURE_RAW_MAX,
   OMODA_BRAKE_PRESSURE_RAW_MIN,
   OMODA_CAM_PARSER_MSGS,
@@ -142,6 +144,8 @@ class CarState(CarStateBase):
     icaur = self.CP.carFingerprint == CAR.CHERY_ICAUR_03
     tiggo22 = self.CP.carFingerprint == CAR.CHERY_TIGGO_8_PRO_2022_2024
     j7_petrol = self.CP.carFingerprint == CAR.CHERY_JAECOO_J7_PETROL
+    j7_phev = self.CP.carFingerprint == CAR.CHERY_JAECOO_J7_PHEV
+    tiggo_2025 = self.CP.carFingerprint == CAR.CHERY_TIGGO_8_PRO_2025
     jetour = self.CP.carFingerprint == CAR.CHERY_JETOUR_T1_IDM_PHEV
     steer_related_steer = icaur or tiggo22
 
@@ -305,7 +309,7 @@ class CarState(CarStateBase):
     ret.cruiseState.nonAdaptive = False
 
     # --- PCM buttons ---
-    if icaur:
+    if icaur or j7_phev or tiggo_2025:
       self.pcm_button_counter = 0
       ret.buttonEvents = []
     else:
@@ -368,20 +372,18 @@ class CarState(CarStateBase):
       msgs = TIGGO22_PT_PARSER_MSGS
     elif CP.carFingerprint == CAR.CHERY_JAECOO_J7_PETROL:
       msgs = J7_PETROL_PT_PARSER_MSGS
+    elif CP.carFingerprint == CAR.CHERY_JAECOO_J7_PHEV:
+      msgs = J7_PHEV_PT_PARSER_MSGS
+    elif CP.carFingerprint == CAR.CHERY_TIGGO_8_PRO_2025:
+      msgs = TIGGO_2025_PT_PARSER_MSGS
     else:
       msgs = PT_PARSER_MSGS
-    parser = CANParser(DBC[CP.carFingerprint][Bus.pt], msgs, CANBUS.main_bus)
-    if CP.carFingerprint == CAR.CHERY_JETOUR_T1_IDM_PHEV:
-      parser.message_states[0x360].ignore_alive = True
-    return parser
+    return CANParser(DBC[CP.carFingerprint][Bus.pt], msgs, CANBUS.main_bus)
 
   @staticmethod
   def get_cam_can_parser(CP):
     if CP.carFingerprint == CAR.CHERY_JETOUR_T1_IDM_PHEV:
-      parser = CANParser(DBC[CP.carFingerprint][Bus.pt], JETOUR_CAM_PARSER_MSGS, CANBUS.cam_bus)
-      parser.message_states[0x307].ignore_counter = True
-      parser.message_states[0x307].ignore_checksum = True
-      return parser
+      return CANParser(DBC[CP.carFingerprint][Bus.pt], JETOUR_CAM_PARSER_MSGS, CANBUS.cam_bus)
     if CP.carFingerprint == CAR.CHERY_OMODA_5:
       msgs = OMODA_CAM_PARSER_MSGS
     elif CP.carFingerprint == CAR.CHERY_ICAUR_03:
