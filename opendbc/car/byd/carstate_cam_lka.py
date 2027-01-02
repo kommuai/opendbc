@@ -237,10 +237,11 @@ class CarState(CarStateBase):
 
   @staticmethod
   def get_can_parser(CP):
+    meter_cluster_rate = math.nan if CP.carFingerprint == CAR.BYD_SEALION8_DMI else 20
     signals = [
       ("DRIVE_STATE", 50),
       ("PEDAL", 50),
-      ("METER_CLUSTER", 20),
+      ("METER_CLUSTER", meter_cluster_rate),
       ("STEER_MODULE_2", 100),
       ("STEERING_TORQUE", 50),
       ("STALKS", math.nan),
