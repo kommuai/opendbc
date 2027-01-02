@@ -33,6 +33,7 @@
 #include "opendbc/safety/modes/body.h"
 #include "opendbc/safety/modes/psa.h"
 #include "opendbc/safety/modes/byd.h"
+#include "opendbc/safety/modes/byd_legacy.h"
 #include "opendbc/safety/modes/hyundai_canfd.h"
 #include "opendbc/safety/modes/dnga.h"
 #include "opendbc/safety/modes/proton.h"
@@ -366,6 +367,7 @@ static const safety_hook_config safety_hook_registry[] = {
   {SAFETY_CHRYSLER_CUSW, &chrysler_cusw_hooks},
   {SAFETY_PSA, &psa_hooks},
   {SAFETY_BYD, &byd_hooks},
+  {SAFETY_BYD_LEGACY, &byd_legacy_hooks},
   {SAFETY_SUBARU_PREGLOBAL, &subaru_preglobal_hooks},
   {SAFETY_VOLKSWAGEN_MLB, &volkswagen_mlb_hooks},
   {SAFETY_VOLKSWAGEN_PQ, &volkswagen_pq_hooks},

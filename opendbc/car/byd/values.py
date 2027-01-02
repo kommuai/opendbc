@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from enum import IntEnum, IntFlag
+from enum import IntEnum
 from typing import Protocol
 
 from opendbc.car import ACCELERATION_DUE_TO_GRAVITY, Bus, CarSpecs, PlatformConfig, Platforms
@@ -29,8 +29,12 @@ class CarControllerParams:
     MAX_ANGLE_RATE=5,  # deg/20ms frame
   )
 
-  STEER_DRIVER_OVERRIDE = 10   # EPS torque threshold for soft override
-  STEER_DRIVER_DISENGAGE = 30  # EPS torque threshold for hard disengage
+  # MAIN_TORQUE driver latch (Seal6 logs); CarState.steeringPressed + openpilot override.
+  STEER_DRIVER_OVERRIDE_ENTER_NM = 25
+  STEER_DRIVER_OVERRIDE_EXIT_NM = 4
+  STEER_DRIVER_OVERRIDE_ENTER_FRAMES = 5   # 50 ms @ 100 Hz
+  STEER_DRIVER_OVERRIDE_EXIT_FRAMES = 20   # 0.2 s @ 100 Hz
+  STEER_DRIVER_DISENGAGE_HOLD_FRAMES = 100  # sustained firm torque → steeringDisengage edge
 
 
 @dataclass
@@ -50,42 +54,11 @@ class CANBUS:
   cam_bus = 2
 
 
-class BydFlags(IntFlag):
-  MPC_LKA = 1
-  ACC_ON_ESC = 2
-
-
 class BydSafetyParam(IntEnum):
   ATTO_3 = 1
   STOCK_ACC = 2
-  CAM_LKA_OP_LONG = 3
-  SONG_PLUS_DMI = 4
+  OP_LONG = 3
   SEALION8_DMI = 6
-
-
-class MpcLkaCarControllerParams:
-  """Legacy Song Plus MPC controller limits; available only as a dormant candidate."""
-
-  STEER_MAX = 300
-  STEER_DELTA_UP = 7
-  STEER_DELTA_DOWN = 10
-  STEER_DRIVER_ALLOWANCE = 68
-  STEER_DRIVER_MULTIPLIER = 3
-  STEER_DRIVER_FACTOR = 1
-  STEER_ERROR_MAX = 50
-  STEER_STEP = 2
-  STEER_SOFTSTART_STEP = 6
-  USE_STEERING_SPEED_LIMITER = False
-
-  def __init__(self, CP):
-    del CP
-
-
-class LKASConfig(IntEnum):
-  DISABLE = 0
-  ALARM = 1
-  LKA = 2
-  ALARM_AND_LKA = 3
 
 
 class CAR(Platforms):
@@ -105,11 +78,6 @@ class CAR(Platforms):
     [CarDocs("BYD M6 2024-26", "All", support_type=SupportType.REVIEW)],
     CarSpecs(wheelbase=2.80, steerRatio=16.0),
     {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd_generated"},
-  )
-  BYD_SONG_PLUS_DMI_21 = BydPlatformConfig(
-    [CarDocs("BYD Song Plus DMI 2021", "All", support_type=SupportType.REVIEW)],
-    CarSpecs(wheelbase=2.765, steerRatio=15.0),
-    {Bus.pt: "byd_han_dmev_2020"}, flags=BydFlags.MPC_LKA | BydFlags.ACC_ON_ESC,
   )
   BYD_SEAL = BydPlatformConfig(
     [CarDocs("BYD Seal 2024-26", "All", support_type=SupportType.REVIEW)],
@@ -150,10 +118,9 @@ HUD_MULTIPLIER = 1.12
 # Platforms with openpilot longitudinal control.
 BYD_OP_LONG_PLATFORMS = (CAR.BYD_ATTO_3, CAR.BYD_M6, CAR.BYD_SEAL6)
 BYD_ATTO_STYLE_PLATFORMS = BYD_OP_LONG_PLATFORMS
-# Sealion 8 keeps ACC on the PT bus; the other camera LKA ports read it on bus 2.
+# Sealion 8 keeps ACC on the PT bus; the other ADAS ports read it on bus 2.
 BYD_CAM_BUS_ACC_PLATFORMS = BYD_OP_LONG_PLATFORMS + (CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SHARK, CAR.BYD_ATTO3_ULTRA)
 BYD_SEAL6_STYLE_ACC_AVAILABLE_PLATFORMS = (CAR.BYD_SEAL6, CAR.BYD_ATTO3_ULTRA)
-PLATFORM_CAM_LKA = BYD_CAM_BUS_ACC_PLATFORMS
 
 
 BYD_DISTANCE_TO_PERSONALITY = {

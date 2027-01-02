@@ -4,6 +4,7 @@
 It makes small changes (mutants) to the safety C code and runs the test suite against each one:
 
   opendbc/safety/modes/byd.h
+  opendbc/safety/modes/byd_legacy.h
     original:    safety.gas_pressed = (msg->data[3] & 0x7FU) > 0U;
     comparison:  safety.gas_pressed = (msg->data[3] & 0x7FU) <= 0U;   <- gas reads as pressed exactly when it isn't
     boundary:    safety.gas_pressed = (msg->data[3] & 0x7FU) > 1U;    <- a throttle of exactly 1 reads as released

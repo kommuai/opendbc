@@ -42,6 +42,7 @@
 #define SAFETY_PSA 31U
 #define SAFETY_BYD 35U
 #define SAFETY_MG 38U
+#define SAFETY_BYD_LEGACY 43U
 #endif
 
 #define SAFETY_PROTON 39U
@@ -358,7 +359,6 @@ typedef struct {
 
   bool byd_alt_engage;
   bool byd_steering_torque_spoof;
-  bool byd_mpc_lka_engage;
   bool byd_relax_controls;
   bool byd_stock_long;
   bool byd_sealion8_dmi;
@@ -472,6 +472,7 @@ extern const safety_hooks volkswagen_mlb_hooks;
 extern const safety_hooks volkswagen_pq_hooks;
 extern const safety_hooks psa_hooks;
 extern const safety_hooks byd_hooks;
+extern const safety_hooks byd_legacy_hooks;
 extern const safety_hooks mg_hooks;
 extern const safety_hooks proton_hooks;
 extern const safety_hooks dnga_hooks;

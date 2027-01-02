@@ -5,7 +5,7 @@ from opendbc.testing import parameterized_class
 
 from opendbc.car import DT_CTRL
 from opendbc.car.car_helpers import interfaces
-from opendbc.car.byd.values import CAR as BYD_CAR, MpcLkaCarControllerParams
+from opendbc.car.byd_legacy.values import CAR as BYD_LEGACY_CAR, CarControllerParams as BydLegacyCarControllerParams
 from opendbc.car.chery.values import CAR as CHERY_CAR, Tiggo22SteerLimits
 from opendbc.car.interfaces import get_torque_params
 from opendbc.car.lateral import ISO_LATERAL_ACCEL
@@ -42,8 +42,8 @@ class TestLateralLimits(unittest.TestCase):
     if CP.notCar:
       raise unittest.SkipTest
 
-    if CP.carFingerprint == BYD_CAR.BYD_SONG_PLUS_DMI_21:
-      cls.control_params = MpcLkaCarControllerParams(CP)
+    if CP.carFingerprint == BYD_LEGACY_CAR.BYD_SONG_PLUS_DMI_21:
+      cls.control_params = BydLegacyCarControllerParams(CP)
     elif CP.carFingerprint == CHERY_CAR.CHERY_TIGGO_8_PRO_2022_2024:
       cls.control_params = Tiggo22SteerLimits
     else:

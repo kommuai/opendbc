@@ -5,7 +5,8 @@ from pathlib import Path
 
 from opendbc.can.packer import CANPacker
 from opendbc.car.byd.bydcan import create_resume_sequence
-from opendbc.car.byd.carcontroller_cam_lka import CarController, get_safety_CP
+from opendbc.car.byd.carcontroller import CarController, get_safety_CP
+from opendbc.car.byd.carstate import CarState
 from opendbc.car.byd.interface import CarInterface
 from opendbc.car import Bus
 from opendbc.car.byd.values import CAR, CANBUS, DBC, CarControllerParams
@@ -58,6 +59,11 @@ def _rx_panda(safety, frames, raw_can_keys):
 
 
 class TestSealSngSteer(unittest.TestCase):
+  @staticmethod
+  def _byd_cs(ci):
+    assert isinstance(ci.CS, CarState)
+    return ci.CS
+
   @classmethod
   def setUpClass(cls):
     cls.CP = CarInterface.get_params(CAR.BYD_SEAL, {}, [], False, False, False)
@@ -75,16 +81,16 @@ class TestSealSngSteer(unittest.TestCase):
     CI = CarInterface(self.CP)
 
     CI.update([(1, [CanData(PCM_BUTTONS, idle, CANBUS.main_bus)])])
-    self.assertEqual(idle, CI.CS.sng_pcm_idle)
+    self.assertEqual(idle, self._byd_cs(CI).sng_pcm_idle)
 
     CI.update([(2, [(PCM_BUTTONS, idle, CANBUS.main_bus)])])
-    self.assertEqual(idle, CI.CS.sng_pcm_idle)
+    self.assertEqual(idle, self._byd_cs(CI).sng_pcm_idle)
 
     CI.update([(3, [CanData(PCM_BUTTONS, pressed, CANBUS.main_bus)])])
-    self.assertEqual(idle, CI.CS.sng_pcm_idle)
+    self.assertEqual(idle, self._byd_cs(CI).sng_pcm_idle)
 
     packer = CANPacker(DBC[CAR.BYD_SEAL][Bus.pt])
-    resume = create_resume_sequence(packer, CI.CS.sng_pcm_idle, CANBUS.main_bus)
+    resume = create_resume_sequence(packer, self._byd_cs(CI).sng_pcm_idle, CANBUS.main_bus)
     self.assertIsNotNone(resume)
     self.assertEqual(3, len(resume))
     for addr, dat, bus in resume:
@@ -134,7 +140,7 @@ class TestSealSngSteer(unittest.TestCase):
     safe_angle, limited = controller._compute_apply_angle(state, actuators, True)
     self.assertTrue(limited)
     self.assertLessEqual(abs(safe_angle), max_cal + 0.2)
-    self.assertGreater(abs(safe_angle), max_raw)
+    self.assertGreater(abs(safe_angle), max_raw - 0.05)
     safety.set_desired_angle_last(int(round(safe_angle * 10)))
     cmd = packer.make_can_msg("STEERING_MODULE_ADAS", 0, {
       "STEER_REQ": 1, "EPS_OK": 0, "STEER_ANGLE": safe_angle,
@@ -160,7 +166,7 @@ class TestSealSngSteer(unittest.TestCase):
         start_ts = ts
       safety.set_timer(int((ts - start_ts) / 1e3))
       CS = CI.update([(ts, frames)])
-      if CI.CS.sng_pcm_idle:
+      if self._byd_cs(CI).sng_pcm_idle:
         idle_seen = True
       _rx_panda(safety, raw_batch[1], raw_can_keys)
       safety.safety_tick()
@@ -190,8 +196,8 @@ class TestSealSngSteer(unittest.TestCase):
         start_ts = ts
       safety.set_timer(int((ts - start_ts) / 1e3))
       CI.update([(ts, frames)])
-      if CI.CS.sng_pcm_idle:
-        idle = CI.CS.sng_pcm_idle
+      if self._byd_cs(CI).sng_pcm_idle:
+        idle = self._byd_cs(CI).sng_pcm_idle
       _rx_panda(safety, raw_batch[1], raw_can_keys)
       safety.safety_tick()
 

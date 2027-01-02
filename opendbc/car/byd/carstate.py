@@ -5,12 +5,8 @@ from opendbc.car import Bus
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.byd.bydcan import LkasHudPassthrough, pack_lkas_hud_status_passthrough
 from opendbc.car.interfaces import CarStateBase
-try:
-  from openpilot.common.params import Params
-except (ImportError, OSError):
-  class Params:
-    def put(self, key: str, dat: int, block: bool = False) -> None:
-      del key, dat, block
+from opendbc.car.byd.driver_steer_latch import DriverSteerTorqueLatch
+from openpilot.common.params import Params
 from opendbc.car.byd.values import (
   BydParamsWriter,
   BYD_PERSONALITY_DISTANCE_VALUES, step_byd_distance_personality, update_byd_distance_personality,
@@ -42,6 +38,7 @@ class CarState(CarStateBase):
     self.cruise_standstill = False
     self.standstill_wait = False
     self.sng_pcm_idle = None
+    self.driver_steer_latch = DriverSteerTorqueLatch() if CP.carFingerprint == CAR.BYD_SEAL6 else None
 
   def _select_long_parser(self, cp, cp_cam):
     self.op_long = self.CP.carFingerprint in BYD_OP_LONG_PLATFORMS
@@ -130,7 +127,11 @@ class CarState(CarStateBase):
       ret.steeringPressed = False
     else:
       ret.steeringTorqueEps = driver_eps_torque * steer_dir
-      ret.steeringPressed = bool(abs(ret.steeringTorqueEps) > 6)
+      if self.CP.carFingerprint != CAR.BYD_SEAL6:
+        ret.steeringPressed = bool(abs(ret.steeringTorqueEps) > 6)
+      else:
+        ret.steeringPressed = False
+        ret.steeringDisengage = False
 
     ret.stockAeb = False
     ret.stockFcw = False
@@ -220,6 +221,12 @@ class CarState(CarStateBase):
     if self.CP.carFingerprint != CAR.BYD_SEAL6:
       ret.leftBlindspot = bool(cp.vl["BSM"]["LEFT_APPROACH"])
       ret.rightBlindspot = bool(cp.vl["BSM"]["RIGHT_APPROACH"])
+
+    if self.driver_steer_latch is not None:
+      monitor = ret.cruiseState.enabled and not ret.standstill
+      ret.steeringPressed, ret.steeringDisengage = self.driver_steer_latch.update(
+        ret.steeringTorque, monitor,
+      )
 
     return ret
 

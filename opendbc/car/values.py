@@ -1,6 +1,7 @@
 from typing import get_args
 from opendbc.car.body.values import CAR as BODY
 from opendbc.car.byd.values import CAR as BYD
+from opendbc.car.byd_legacy.values import CAR as BYD_LEGACY
 from opendbc.car.chrysler.values import CAR as CHRYSLER
 from opendbc.car.ford.values import CAR as FORD
 from opendbc.car.gm.values import CAR as GM
@@ -23,7 +24,7 @@ from opendbc.car.chery.values import CAR as CHERY
 from opendbc.car.perodua_qve.values import CAR as PERODUA_QVE
 
 Platform = (
-  BODY | BYD | CHRYSLER | FORD | GM | HONDA | HYUNDAI | MAZDA | MOCK | MG | NISSAN | PSA | RIVIAN | SUBARU | TESLA |
+  BODY | BYD | BYD_LEGACY | CHRYSLER | FORD | GM | HONDA | HYUNDAI | MAZDA | MOCK | MG | NISSAN | PSA | RIVIAN | SUBARU | TESLA |
   TOYOTA | VOLKSWAGEN | GEELY | PROTON | DNGA | CHERY | PERODUA_QVE
 )
 BRANDS = get_args(Platform)

@@ -6,8 +6,8 @@ from types import SimpleNamespace
 from opendbc.car import structs
 
 from opendbc.car import Bus
-from opendbc.car.byd.carcontroller_cam_lka import CarController
-from opendbc.car.byd.carstate_cam_lka import CarState
+from opendbc.car.byd.carcontroller import CarController
+from opendbc.car.byd.carstate import CarState
 from opendbc.car.byd.interface import CarInterface
 from opendbc.car.byd.values import CAR, CANBUS, DBC, BydSafetyParam
 

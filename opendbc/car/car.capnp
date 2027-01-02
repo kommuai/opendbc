@@ -653,6 +653,7 @@ struct CarParams {
     dnga @40;
     chery @41;
     peroduaQve @42;
+    bydLegacy @43;
   }
 
   enum SteerControlType {

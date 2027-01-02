@@ -17,6 +17,7 @@ from opendbc.car.values import Platform
 from opendbc.car.volkswagen.values import CAR as VOLKSWAGEN
 from opendbc.car.body.values import CAR as COMMA
 from opendbc.car.byd.values import CAR as BYD
+from opendbc.car.byd_legacy.values import CAR as BYD_LEGACY
 from opendbc.car.chery.values import CAR as CHERY
 from opendbc.car.dnga.values import CAR as DNGA
 from opendbc.car.proton.values import CAR as PROTON
@@ -48,7 +49,7 @@ non_tested_cars = [
   TESLA.TESLA_MODEL_X,
 
   # Kommu BYD / DNGA / Proton / Chery — no golden route yet (no rlog on upload)
-  BYD.BYD_SONG_PLUS_DMI_21,
+  BYD_LEGACY.BYD_SONG_PLUS_DMI_21,
   BYD.BYD_SEALION8_DMI,  # needs engage rlog; fleet logs are dashcamOnly / diagnostic
   BYD.BYD_SHARK,
   BYD.BYD_ATTO3_ULTRA,

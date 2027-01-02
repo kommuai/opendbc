@@ -3,9 +3,9 @@ import itertools
 import unittest
 import numpy as np
 
-from opendbc.car.byd.carcontroller_cam_lka import get_safety_CP
+from opendbc.car.byd.carcontroller import get_safety_CP
 from opendbc.car.byd.values import BydSafetyParam
-from opendbc.car.byd.carcontroller_cam_lka import CarController as CamLkaCarController
+from opendbc.car.byd.carcontroller import CarController
 from opendbc.car.byd.values import CarControllerParams
 from opendbc.car.lateral import get_max_angle_delta_vm, get_max_angle_vm
 from opendbc.car.structs import CarParams
@@ -130,9 +130,9 @@ class TestBydSafety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
     # We properly test lateral acceleration and jerk below
     pass
 
-  def test_cam_lka_controller_command_matches_vm_safety_at_recorded_speed(self):
+  def test_controller_command_matches_vm_safety_at_recorded_speed(self):
     # The host and Panda must use the same calibrated speed for the angle envelope.
-    self.safety.set_safety_hooks(self.SAFETY_MODEL, int(BydSafetyParam.CAM_LKA_OP_LONG))
+    self.safety.set_safety_hooks(self.SAFETY_MODEL, int(BydSafetyParam.OP_LONG))
     self.safety.init_tests()
     speed = 6.65  # CarState speed includes the 0.66 wheelSpeedFactor.
     safety_speed = speed / 0.66  # Raw 0x1F0 wheel speed; Panda applies the same factor.
@@ -150,7 +150,7 @@ class TestBydSafety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
     self.safety.set_desired_angle_last(0)
     self.assertFalse(self._tx(self._angle_cmd_msg(10.0, True)))
 
-    controller = CamLkaCarController.__new__(CamLkaCarController)
+    controller = CarController.__new__(CarController)
     controller.last_apply_angle = 0.0
     controller.VM = self.VM
     controller.CP = type("CP", (), {"wheelSpeedFactor": 0.66})()
@@ -282,10 +282,10 @@ class TestBydStockAccSafety(common.SafetyTestBase):
       self.assertFalse(self._buttons(SET_BTN=1, RES_BTN=1, **{extra: 1}))
 
 
-class TestBydCamLkaPedalGasSafety(common.SafetyTestBase):
+class TestBydOpLongPedalGasSafety(common.SafetyTestBase):
   DBC = "byd_general_pt"
   SAFETY_MODEL = CarParams.SafetyModel.byd
-  SAFETY_PARAM = BydSafetyParam.CAM_LKA_OP_LONG
+  SAFETY_PARAM = BydSafetyParam.OP_LONG
 
   def _drive_state_msg(self, raw_throttle=0, brake=False):
     return self.packer.make_can_msg_safety("DRIVE_STATE", 0, {
@@ -348,8 +348,8 @@ class TestBydCamLkaPedalGasSafety(common.SafetyTestBase):
     self.assertFalse(self.safety.get_cruise_engaged_prev())
     self.assertFalse(self.safety.get_controls_allowed())
 
-  def test_cam_lka_longitudinal_params_use_physical_pedal_gas(self):
-    for param in (BydSafetyParam.ATTO_3, BydSafetyParam.CAM_LKA_OP_LONG):
+  def test_op_long_longitudinal_params_use_physical_pedal_gas(self):
+    for param in (BydSafetyParam.ATTO_3, BydSafetyParam.OP_LONG):
       with self.subTest(param=param, case="actuator_throttle"):
         self.safety.set_safety_hooks(self.SAFETY_MODEL, param)
         self.safety.init_tests()

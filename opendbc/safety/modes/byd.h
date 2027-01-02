@@ -3,8 +3,7 @@
 
 #define BYD_SAFETY_PARAM_ATTO_3            1U
 #define BYD_SAFETY_PARAM_STOCK_ACC         2U
-#define BYD_SAFETY_PARAM_CAM_LKA_OP_LONG  3U
-#define BYD_SAFETY_PARAM_SONG_PLUS_DMI     4U
+#define BYD_SAFETY_PARAM_OP_LONG  3U
 #define BYD_SAFETY_PARAM_SEALION8_DMI      6U
 
 #include "opendbc/safety/declarations.h"
@@ -29,7 +28,6 @@ static uint32_t byd_compute_checksum(const CANPacket_t *msg) {
 
 #define BYD_STEERING_MODULE_ADAS 0x1E2U
 #define BYD_ACC_MPC_STATE        0x316U
-#define BYD_ACC_EPS_STATE        0x318U
 #define BYD_ACC_CMD              0x32EU
 #define BYD_PCM_BUTTONS          0x3B0U
 #define BYD_STEERING_TORQUE      0x1FCU
@@ -136,13 +134,6 @@ static void byd_rx_hook(const CANPacket_t *msg) {
       /* no action */
     }
 
-    if (safety.byd_mpc_lka_engage && (addr == (int)BYD_ACC_EPS_STATE)) {
-      const uint32_t torque_high = msg->data[2] & 0x0FU;
-      const uint32_t torque_low = msg->data[1];
-      const uint32_t torque_raw = (torque_high << 8U) | torque_low;
-      update_sample(&safety.torque_meas, to_signed((int)torque_raw, 12));
-    }
-
     if (addr == (int)BYD_PCM_STOCK) {
       const bool set_pressed = (((msg->data[0] >> 3U) & 1U) != 0U);
       const bool res_pressed = (((msg->data[0] >> 4U) & 1U) != 0U);
@@ -161,10 +152,6 @@ static void byd_rx_hook(const CANPacket_t *msg) {
   if (safety.byd_sealion8_dmi) {
     if ((bus == 0) && (addr == (int)BYD_ACC_HUD_CAM)) {
       byd_pcm_cruise_from_hud_nibble(msg);
-    }
-  } else if (safety.byd_mpc_lka_engage) {
-    if ((bus == 0) && (addr == (int)BYD_ACC_HUD_CAM)) {
-      byd_pcm_cruise_from_hud_acc_state(msg);
     }
   } else if (safety.byd_alt_engage) {
     if (addr == (int)BYD_ACC_HUD_CAM) {
@@ -211,26 +198,10 @@ static bool byd_tx_pcm_buttons_violation(const CANPacket_t *msg) {
 
 static bool byd_tx_hook(const CANPacket_t *msg) {
   const int addr = (int)msg->addr;
-  const int bus = (int)msg->bus;
   bool violation = false;
 
   if (addr == (int)BYD_PCM_BUTTONS) {
     violation = byd_tx_pcm_buttons_violation(msg);
-  } else if (safety.byd_mpc_lka_engage && (bus == 0) && (addr == (int)BYD_ACC_MPC_STATE)) {
-    static const TorqueSteeringLimits BYD_MPC_LKA_STEERING_LIMITS = {
-      .max_torque = 300,
-      .max_rate_up = 9,
-      .max_rate_down = 9,
-      .max_torque_error = 80,
-      .max_rt_delta = 113,
-      .type = TorqueMotorLimited,
-    };
-    const uint32_t torque_high = msg->data[3] & 0x07U;
-    const uint32_t torque_low = msg->data[2];
-    const uint32_t torque_raw = (torque_high << 8U) | torque_low;
-    const int desired_torque = to_signed((int)torque_raw, 11);
-    const bool steer_req = ((msg->data[3] >> 4) & 1U) != 0U;
-    violation = steer_torque_cmd_checks(desired_torque, steer_req, BYD_MPC_LKA_STEERING_LIMITS);
   } else if (addr == (int)BYD_STEERING_MODULE_ADAS) {
     const uint32_t desired_angle_raw = GET_BYTES_LE(msg, 3, 2) & 0xFFFFU;
     const int desired_angle = to_signed((int)desired_angle_raw, 16);
@@ -273,15 +244,7 @@ static bool byd_tx_hook(const CANPacket_t *msg) {
 static bool byd_fwd_hook(int bus_num, int addr) {
   bool block = false;
 
-  if (safety.byd_mpc_lka_engage) {
-    if ((bus_num == 0) && (addr == (int)BYD_ACC_EPS_STATE)) {
-      block = true;
-    } else if ((bus_num == 2) && ((addr == (int)BYD_ACC_MPC_STATE) || (addr == (int)BYD_ACC_CMD))) {
-      block = true;
-    } else {
-      /* no action */
-    }
-  } else if (bus_num == 0) {
+  if (bus_num == 0) {
     block = (addr == (int)BYD_STEERING_TORQUE) && safety.byd_steering_torque_spoof;
   } else if (bus_num == 2) {
     const bool is_lkas_msg = (addr == (int)BYD_STEERING_MODULE_ADAS) || (addr == (int)BYD_ACC_MPC_STATE);
@@ -296,7 +259,6 @@ static bool byd_fwd_hook(int bus_num, int addr) {
 static void byd_reset_param_flags(void) {
   safety.byd_alt_engage = false;
   safety.byd_steering_torque_spoof = false;
-  safety.byd_mpc_lka_engage = false;
   safety.byd_relax_controls = false;
   safety.byd_stock_long = false;
   safety.byd_sealion8_dmi = false;
@@ -326,10 +288,6 @@ static safety_config byd_init(uint16_t param) {
   static const CanMsg BYD_TX_MSGS_SEALION8_DMI[] = {
     BYD_TX_STEER, BYD_TX_LKAS, BYD_TX_ACC, BYD_TX_PT_BUTTONS, BYD_TX_CAM_TORQUE,
   };
-  static const CanMsg BYD_MPC_LKA_TX_MSGS[] = {
-    BYD_TX_LKAS,
-    {0x318, 2, 8, .check_relay = false},
-  };
 
   static const RxCheck byd_rx_checks[] = {
     BYD_RX_LINE(287, 0, 5, 100U),
@@ -351,23 +309,13 @@ static safety_config byd_init(uint16_t param) {
     BYD_RX_LINE(813, 0, 8, 50U),
   };
 
-  static const RxCheck byd_rx_checks_mpc_lka[] = {
-    BYD_RX_LINE(287, 0, 5, 100U),
-    BYD_RX_LINE(496, 0, 8, 50U),
-    BYD_RX_LINE(834, 0, 8, 50U),
-    BYD_RX_LINE(944, 0, 8, 20U),
-    BYD_RX_LINE(792, 0, 8, 50U),
-    BYD_RX_LINE(813, 0, 8, 50U),
-    BYD_RX_LINE(790, 2, 8, 50U),
-  };
-
   safety_config cfg = BUILD_SAFETY_CFG(byd_rx_checks, BYD_TX_MSGS_NO_TORQUE_SPOOF);
 
   // Must match wheelSpeedFactor in the BYD camera LKA profiles.
   safety.byd_packed_wheel_speed_factor = 1.0f;
   if (param == BYD_SAFETY_PARAM_STOCK_ACC) {
     safety.byd_packed_wheel_speed_factor = 0.6336f;
-  } else if ((param == BYD_SAFETY_PARAM_ATTO_3) || (param == BYD_SAFETY_PARAM_CAM_LKA_OP_LONG)) {
+  } else if ((param == BYD_SAFETY_PARAM_ATTO_3) || (param == BYD_SAFETY_PARAM_OP_LONG)) {
     safety.byd_packed_wheel_speed_factor = 0.66f;
   } else {
     /* no calibration */
@@ -384,7 +332,7 @@ static safety_config byd_init(uint16_t param) {
     safety.byd_relax_controls = true;
     safety.byd_stock_long = true;
     cfg = BUILD_SAFETY_CFG(byd_rx_checks, BYD_TX_MSGS_STOCK_LONG);
-  } else if ((param == BYD_SAFETY_PARAM_CAM_LKA_OP_LONG)) {
+  } else if ((param == BYD_SAFETY_PARAM_OP_LONG)) {
     safety.byd_alt_engage = true;
     safety.byd_steering_torque_spoof = true;
     safety.byd_pedal_gas = true;
@@ -393,10 +341,6 @@ static safety_config byd_init(uint16_t param) {
     safety.byd_sealion8_dmi = true;
     safety.byd_steering_torque_spoof = true;
     cfg = BUILD_SAFETY_CFG(byd_rx_checks_sealion8_dmi, BYD_TX_MSGS_SEALION8_DMI);
-  } else if (param == BYD_SAFETY_PARAM_SONG_PLUS_DMI) {
-    safety.byd_mpc_lka_engage = true;
-    safety.byd_relax_controls = true;
-    cfg = BUILD_SAFETY_CFG(byd_rx_checks_mpc_lka, BYD_MPC_LKA_TX_MSGS);
   } else {
     /* no action */
   }

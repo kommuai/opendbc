@@ -2,13 +2,11 @@ from dataclasses import dataclass
 
 from opendbc.car import get_safety_config, structs
 from opendbc.car.interfaces import CarControllerBase, CarInterfaceBase, CarStateBase
-from opendbc.car.byd.carcontroller_cam_lka import CarController as CamLkaCarController
-from opendbc.car.byd.carstate_cam_lka import CarState as CamLkaCarState
-from opendbc.car.byd.carcontroller_mpc_lka import CarController as MpcLkaCarController
-from opendbc.car.byd.carstate_mpc_lka import CarState as MpcLkaCarState
+from opendbc.car.byd.carcontroller import CarController
+from opendbc.car.byd.carstate import CarState
 from opendbc.car.byd.radar_interface import RadarInterface
 from opendbc.car.byd.values import (
-  CAR, BydFlags, BydSafetyParam, CANBUS, BYD_OP_LONG_PLATFORMS,
+  CAR, BydSafetyParam, CANBUS, BYD_OP_LONG_PLATFORMS,
   BYD_ATTO_STYLE_PLATFORMS,
 )
 
@@ -31,37 +29,27 @@ class BydControlProfile:
 
 
 _STOCK_ACC_PROFILE = BydControlProfile(
-  CamLkaCarState, CamLkaCarController, BydSafetyParam.STOCK_ACC,
+  CarState, CarController, BydSafetyParam.STOCK_ACC,
   radar_unavailable=True, wheel_speed_factor=0.6336,
 )
 
 
 BYD_CONTROL_PROFILES: dict[str, BydControlProfile] = {
-  CAR.BYD_ATTO_3: BydControlProfile(CamLkaCarState, CamLkaCarController, BydSafetyParam.ATTO_3),
-  CAR.BYD_M6: BydControlProfile(CamLkaCarState, CamLkaCarController, BydSafetyParam.CAM_LKA_OP_LONG),
-  CAR.BYD_SONG_PLUS_DMI_21: BydControlProfile(
-    MpcLkaCarState,
-    MpcLkaCarController,
-    BydSafetyParam.SONG_PLUS_DMI,
-    steer_control=structs.CarParams.SteerControlType.torque,
-    flags=int(BydFlags.MPC_LKA | BydFlags.ACC_ON_ESC),
-    pcm_cruise=True,
-    radar_unavailable=True,
-    min_steer_speed=0.0,
-  ),
+  CAR.BYD_ATTO_3: BydControlProfile(CarState, CarController, BydSafetyParam.ATTO_3),
+  CAR.BYD_M6: BydControlProfile(CarState, CarController, BydSafetyParam.OP_LONG),
   CAR.BYD_SEAL: _STOCK_ACC_PROFILE,
   CAR.BYD_SEALION7: _STOCK_ACC_PROFILE,
   CAR.BYD_SEAL6: BydControlProfile(
-    CamLkaCarState,
-    CamLkaCarController,
-    BydSafetyParam.CAM_LKA_OP_LONG,
+    CarState,
+    CarController,
+    BydSafetyParam.OP_LONG,
     pcm_cruise=True,
   ),
   CAR.BYD_SHARK: _STOCK_ACC_PROFILE,
   CAR.BYD_ATTO3_ULTRA: _STOCK_ACC_PROFILE,
   CAR.BYD_SEALION8_DMI: BydControlProfile(
-    CamLkaCarState,
-    CamLkaCarController,
+    CarState,
+    CarController,
     BydSafetyParam.SEALION8_DMI,
     pcm_cruise=True,
     radar_unavailable=True,
@@ -107,8 +95,8 @@ def _configure_byd_params(ret: structs.CarParams, candidate: str) -> None:
 
 
 class CarInterface(CarInterfaceBase):
-  CarState = CamLkaCarState
-  CarController = CamLkaCarController
+  CarState = CarState
+  CarController = CarController
   RadarInterface = RadarInterface
 
   @staticmethod
@@ -140,6 +128,6 @@ class CarInterface(CarInterfaceBase):
         else:
           continue
         if addr == 0x3B0 and src == bus and len(dat) >= 8 and not dat[0] & 0x18:
-          if isinstance(self.CS, CamLkaCarState):
+          if isinstance(self.CS, CarState):
             self.CS.sng_pcm_idle = bytes(dat)
     return super().update(can_packets)

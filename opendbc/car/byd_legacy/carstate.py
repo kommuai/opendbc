@@ -6,15 +6,10 @@ from opendbc.can import CANDefine, CANParser
 from opendbc.car import Bus, create_button_events
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.interfaces import CarStateBase
-try:
-  from openpilot.common.params import Params
-except (ImportError, OSError):
-  class Params:
-    def put(self, key: str, dat: int, block: bool = False) -> None:
-      del key, dat, block
-from opendbc.car.byd.values import (
+from openpilot.common.params import Params
+from opendbc.car.byd_legacy.values import (
   BydParamsWriter,
-  DBC, CANBUS, BydFlags, HUD_MULTIPLIER, LKASConfig,
+  DBC, CANBUS, BydLegacyFlags, HUD_MULTIPLIER, LKASConfig,
   BYD_PERSONALITY_DISTANCE_VALUES, step_byd_distance_personality, update_byd_distance_personality,
 )
 
@@ -57,7 +52,7 @@ class CarState(CarStateBase):
     pcm = cp.vl["PCM_BUTTONS"]
     lkas_main_sw_on = bool(pcm["BTN_TOGGLE_ACC_OnOff"])
 
-    acc_parser = cp if self.CP.flags & BydFlags.ACC_ON_ESC else cp_cam
+    acc_parser = cp if self.CP.flags & BydLegacyFlags.ACC_ON_ESC else cp_cam
     lkas_hud_acc_on1 = bool(acc_parser.vl["ACC_HUD_ADAS"]["AccOn1"])
     self.acc_state = int(acc_parser.vl["ACC_HUD_ADAS"]["AccState"])
 
@@ -171,7 +166,7 @@ class CarState(CarStateBase):
       ("BSD_RADAR", math.nan),
     ]
 
-    if CP.flags & BydFlags.ACC_ON_ESC:
+    if CP.flags & BydLegacyFlags.ACC_ON_ESC:
       signals += [
         ("ACC_HUD_ADAS", 50),
         ("ACC_CMD", 50),
@@ -185,7 +180,7 @@ class CarState(CarStateBase):
       ("ACC_MPC_STATE", 50),
     ]
 
-    if not (CP.flags & BydFlags.ACC_ON_ESC):
+    if not (CP.flags & BydLegacyFlags.ACC_ON_ESC):
       signals += [
         ("ACC_HUD_ADAS", 50),
         ("ACC_CMD", 50),

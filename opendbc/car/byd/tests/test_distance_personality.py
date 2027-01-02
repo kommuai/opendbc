@@ -5,12 +5,10 @@ from types import SimpleNamespace
 
 from opendbc.can import CANDefine
 from opendbc.car import Bus
-from opendbc.car.byd.carstate_cam_lka import CarState as CamLkaCarState
-from opendbc.car.byd.carstate_mpc_lka import CarState as MpcLkaCarState
+from opendbc.car.byd.carstate import CarState
 from opendbc.car.byd.values import (
   BYD_CAM_BUS_ACC_PLATFORMS,
   BYD_DISTANCE_TO_PERSONALITY,
-  BydFlags,
   CAR,
   DBC,
   step_byd_distance_personality,
@@ -45,21 +43,15 @@ class TestBydDistancePersonality(unittest.TestCase):
         self.assertEqual(expected, message[distance_name])
         notify_name = next(name for name in ("NOTIFY", "Notify") if name in message)
         disengage = [value for value, label in message[notify_name].items() if label == "DISENGAGE"]
-        expected_disengage = 8 if dbc == "byd_han_dmev_2020" else 2
-        self.assertEqual([expected_disengage], disengage)
+        self.assertEqual([2], disengage)
 
   def test_all_byd_carstate_paths_parse_the_distance_signal(self):
     for car in CAR:
       with self.subTest(car=car.name):
-        if car == CAR.BYD_SONG_PLUS_DMI_21:
-          cp = SimpleNamespace(carFingerprint=car, flags=BydFlags.ACC_ON_ESC)
-          parsers = MpcLkaCarState.get_can_parsers(cp)
-          selected_parser = parsers[Bus.pt]
-        else:
-          cp = SimpleNamespace(carFingerprint=car)
-          parsers = CamLkaCarState.get_can_parsers(cp)
-          selected_bus = Bus.cam if car in BYD_CAM_BUS_ACC_PLATFORMS else Bus.pt
-          selected_parser = parsers[selected_bus]
+        cp = SimpleNamespace(carFingerprint=car)
+        parsers = CarState.get_can_parsers(cp)
+        selected_bus = Bus.cam if car in BYD_CAM_BUS_ACC_PLATFORMS else Bus.pt
+        selected_parser = parsers[selected_bus]
 
         self.assertIn("ACC_HUD_ADAS", [state.name for state in selected_parser.message_states.values()])
 
@@ -72,24 +64,16 @@ class TestBydDistancePersonality(unittest.TestCase):
       with self.subTest(car=car.name):
         pt = make_parser()
         cam = make_parser()
-        if car == CAR.BYD_SONG_PLUS_DMI_21:
-          cp = SimpleNamespace(carFingerprint=car, flags=BydFlags.ACC_ON_ESC, wheelSpeedFactor=1)
-          cs = MpcLkaCarState(cp)
-          distance_message = pt.vl["ACC_HUD_ADAS"]
-          distance_name, notify_name = "SetDistance", "Notify"
-          parsers = {Bus.pt: pt, Bus.cam: cam}
-        else:
-          cp = SimpleNamespace(carFingerprint=car, wheelSpeedFactor=1)
-          cs = CamLkaCarState(cp)
-          selected = cam if car in BYD_CAM_BUS_ACC_PLATFORMS else pt
-          distance_message = selected.vl["ACC_HUD_ADAS"]
-          distance_name, notify_name = "SET_DISTANCE", "NOTIFY"
-          parsers = {Bus.pt: pt, Bus.cam: cam}
+        cp = SimpleNamespace(carFingerprint=car, wheelSpeedFactor=1)
+        cs = CarState(cp)
+        selected = cam if car in BYD_CAM_BUS_ACC_PLATFORMS else pt
+        distance_message = selected.vl["ACC_HUD_ADAS"]
+        parsers = {Bus.pt: pt, Bus.cam: cam}
 
         cs.params = params = RecordingParams()
-        distance_message[notify_name] = 0
+        distance_message["NOTIFY"] = 0
         for distance, personality in expected.items():
-          distance_message[distance_name] = distance
+          distance_message["SET_DISTANCE"] = distance
           cs.update(parsers)
           self.assertEqual(("LongitudinalPersonality", personality), params.writes[-1])
 
@@ -133,7 +117,7 @@ class TestBydDistancePersonality(unittest.TestCase):
     cp = SimpleNamespace(carFingerprint=CAR.BYD_ATTO_3, wheelSpeedFactor=1)
     pt = make_parser()
     cam = make_parser()
-    cs = CamLkaCarState(cp)
+    cs = CarState(cp)
     cs.params = params = RecordingParams()
     parsers = {Bus.pt: pt, Bus.cam: cam}
     hud = cam.vl["ACC_HUD_ADAS"]
@@ -175,7 +159,7 @@ class TestBydDistancePersonality(unittest.TestCase):
   def test_seal6_hud_gap_selects_an_absolute_personality(self):
     cp = SimpleNamespace(carFingerprint=CAR.BYD_SEAL6, wheelSpeedFactor=1)
     pt, cam = make_parser(), make_parser()
-    cs = CamLkaCarState(cp)
+    cs = CarState(cp)
     cs.params = params = RecordingParams()
     parsers = {Bus.pt: pt, Bus.cam: cam}
     hud = cam.vl["ACC_HUD_ADAS"]
@@ -193,31 +177,6 @@ class TestBydDistancePersonality(unittest.TestCase):
     hud["SET_DISTANCE"], hud["NOTIFY"] = 1, 0
     cs.update(parsers)
     self.assertEqual(5, len(params.writes))
-
-  def test_song_plus_button_edges_use_the_shared_mapping(self):
-    cp = SimpleNamespace(carFingerprint=CAR.BYD_SONG_PLUS_DMI_21, flags=BydFlags.ACC_ON_ESC, wheelSpeedFactor=1)
-    pt = make_parser()
-    cam = make_parser()
-    cs = MpcLkaCarState(cp)
-    cs.params = params = RecordingParams()
-    parsers = {Bus.pt: pt, Bus.cam: cam}
-    hud = pt.vl["ACC_HUD_ADAS"]
-    buttons = pt.vl["PCM_BUTTONS"]
-
-    hud["SetDistance"] = 1
-    hud["Notify"] = 0
-    cs.update(parsers)
-    hud["SetDistance"] = 0
-    hud["Notify"] = 8
-    cs.update(parsers)
-    buttons["BTN_AccDistanceIncrease"] = 1
-    cs.update(parsers)
-    self.assertEqual(("LongitudinalPersonality", 1), params.writes[-1])
-    buttons["BTN_AccDistanceIncrease"] = 0
-    cs.update(parsers)
-    buttons["BTN_AccDistanceIncrease"] = 1
-    cs.update(parsers)
-    self.assertEqual(("LongitudinalPersonality", 2), params.writes[-1])
 
   def test_button_step_clamps_to_supported_bars(self):
     params = RecordingParams()

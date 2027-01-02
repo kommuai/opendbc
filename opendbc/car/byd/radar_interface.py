@@ -11,6 +11,23 @@ from opendbc.car.structs import RadarData
 RADAR_FREQ_HZ = 20
 SEAL6_RADAR_TIMEOUT_NS = 250_000_000
 
+# Seal6 publish / ghost-suppression
+SEAL6_PUBLISH_DEFAULT = 5
+SEAL6_PUBLISH_FAR = 8
+SEAL6_PUBLISH_LOW_SPEED_CLOSE = 10
+SEAL6_FAR_DREL_M = 100.0
+SEAL6_LOW_SPEED_V_EGO_MAX = 4.0
+SEAL6_LOW_SPEED_CLOSE_DREL = 25.0
+SEAL6_LOW_SPEED_SNAP_M = 1.25
+SEAL6_SIDE_CENTER_HIT_MIN = 5
+SEAL6_CONFLICT_RANGE_M = 3.0
+SEAL6_CONFLICT_VREL_DELTA = 6.0
+SEAL6_CONFLICT_VREL_MIN = 5.0
+SEAL6_CONFLICT_CO_MOVING_VREL_MAX = 2.0
+SEAL6_CONFLICT_LATERAL_DELTA_M = 0.75
+SEAL6_CONFLICT_HOLD_NS = 2_000_000_000
+SEAL6_DREL_BIAS_M = 0.375
+
 
 class RadarInterface(RadarInterfaceBase):
   def __init__(self, CP):
@@ -23,6 +40,8 @@ class RadarInterface(RadarInterfaceBase):
     self.hits, self.misses, self.history = {}, {}, {}
     self.last_event = self.last_wall = None
     self.speed_cp = None
+    self.seal6_prev_drel: dict[int, float] = {}
+    self.seal6_conflict_until: dict[int, int] = {}
 
     dbc = DBC[CP.carFingerprint]
     if not CP.radarUnavailable and Bus.radar in dbc:
@@ -37,6 +56,60 @@ class RadarInterface(RadarInterfaceBase):
         dbc[Bus.pt], [("WHEEL_SPEED", 50)], CANBUS.main_bus
       )
 
+  def _seal6_publish_threshold(self, d: float, y: float, speed: float) -> int:
+    cnt = SEAL6_PUBLISH_DEFAULT
+    if d > SEAL6_FAR_DREL_M:
+      cnt = SEAL6_PUBLISH_FAR
+    if speed < SEAL6_LOW_SPEED_V_EGO_MAX and abs(y) <= 0.5 and d <= SEAL6_LOW_SPEED_CLOSE_DREL:
+      cnt = max(cnt, SEAL6_PUBLISH_LOW_SPEED_CLOSE)
+    return cnt
+
+  def _seal6_low_speed_snap_untrusted(self, d: float, y: float, v: float, speed: float, prev_drel: float | None) -> bool:
+    return (speed < SEAL6_LOW_SPEED_V_EGO_MAX and abs(y) <= 0.5 and
+            0.75 <= d <= SEAL6_LOW_SPEED_CLOSE_DREL and prev_drel is not None and
+            abs(d - prev_drel) > SEAL6_LOW_SPEED_SNAP_M and abs(v) < 1.0)
+
+  def _seal6_suppress_conflicting_returns(self, now_ns: int):
+    confirmed = [(slot, pt) for slot, pt in self.pts.items()
+                 if self.hits.get(slot, 0) >= SEAL6_PUBLISH_DEFAULT]
+    for slot, pt in confirmed:
+      if pt.vRel > -SEAL6_CONFLICT_VREL_MIN:
+        continue
+      for other_slot, other in confirmed:
+        if slot == other_slot:
+          continue
+        if (abs(pt.dRel - other.dRel) <= SEAL6_CONFLICT_RANGE_M and
+            abs(pt.vRel - other.vRel) >= SEAL6_CONFLICT_VREL_DELTA and
+            abs(pt.yRel) >= abs(other.yRel) + SEAL6_CONFLICT_LATERAL_DELTA_M and
+            other.vRel >= -SEAL6_CONFLICT_CO_MOVING_VREL_MAX):
+          self.seal6_conflict_until[pt.trackId] = now_ns + SEAL6_CONFLICT_HOLD_NS
+          break
+
+    for slot, pt in list(self.pts.items()):
+      if self.seal6_conflict_until.get(pt.trackId, 0) > now_ns:
+        self._drop(slot)
+    self.seal6_conflict_until = {
+      tid: exp for tid, exp in self.seal6_conflict_until.items() if exp > now_ns
+    }
+
+  def _seal6_suppress_side_returns(self, speed: float):
+    # Side-vs-center only below highway speeds (all-speed was dropping real near leads on fleet logs).
+    if speed >= SEAL6_LOW_SPEED_V_EGO_MAX:
+      return
+    center = max(
+      (
+        p.dRel
+        for s, p in self.pts.items()
+        if self.hits.get(s, 0) >= SEAL6_PUBLISH_LOW_SPEED_CLOSE and p.dRel <= 25 and abs(p.yRel) <= 0.4
+      ),
+      default=0,
+    )
+    if not center:
+      return
+    for slot, pt in list(self.pts.items()):
+      if pt.dRel < 25 and abs(pt.yRel) >= 0.45 and center >= pt.dRel + 1.5:
+        self._drop(slot)
+
   def _drop(self, slot):
     pt = self.pts.pop(slot, None)
     if pt is not None:
@@ -48,6 +121,7 @@ class RadarInterface(RadarInterfaceBase):
       )
     self.hits.pop(slot, None)
     self.misses.pop(slot, None)
+    self.seal6_prev_drel.pop(slot, None)
     return
 
   def _publish(self, slot, d, y, v):
@@ -89,14 +163,13 @@ class RadarInterface(RadarInterfaceBase):
 
     triggered = self.trigger_msg in updated
     expired = False
+    event_ns = self.rcp._last_update_nanos if can_strings else None
+    now = time.monotonic_ns()
     if self.seal6_radar:
-      now = time.monotonic_ns()
-      event = self.rcp._last_update_nanos if can_strings else None
-
       # Replay uses recorded CAN time. The wall clock covers empty live reads.
-      if event is not None and self.last_event is not None:
+      if event_ns is not None and self.last_event is not None:
         expired = not (
-          0 <= event - self.last_event <= SEAL6_RADAR_TIMEOUT_NS
+          0 <= event_ns - self.last_event <= SEAL6_RADAR_TIMEOUT_NS
         )
       elif self.last_wall is not None:
         expired = now - self.last_wall > SEAL6_RADAR_TIMEOUT_NS
@@ -108,6 +181,8 @@ class RadarInterface(RadarInterfaceBase):
           self.misses,
           self.history,
           self.updated_messages,
+          self.seal6_prev_drel,
+          self.seal6_conflict_until,
         ):
           state.clear()
         self.last_event = self.last_wall = None
@@ -115,7 +190,7 @@ class RadarInterface(RadarInterfaceBase):
       if triggered:
         timestamps = self.rcp.message_states[self.trigger_msg].timestamps
         self.last_event, self.last_wall = (
-          timestamps[-1] if timestamps else event,
+          timestamps[-1] if timestamps else event_ns,
           now,
         )
 
@@ -142,19 +217,10 @@ class RadarInterface(RadarInterfaceBase):
       else:
         self._legacy(slot, msg, speed)
 
-    if self.seal6_radar and speed < 4.0:
-      # A confirmed center return can disqualify a closer reflection off to the side.
-      center = max(
-        (
-          p.dRel
-          for s, p in self.pts.items()
-          if self.hits[s] >= 10 and p.dRel <= 25 and abs(p.yRel) <= 0.4
-        ),
-        default=0,
-      )
-      for slot, pt in list(self.pts.items()):
-        if pt.dRel < 25 and abs(pt.yRel) >= 0.45 and center >= pt.dRel + 1.5:
-          self._drop(slot)
+    if self.seal6_radar:
+      clock_ns = event_ns if event_ns is not None else now
+      self._seal6_suppress_conflicting_returns(clock_ns)
+      self._seal6_suppress_side_returns(speed)
 
     self.history = {
       i: (d, y, v, age + 1)
@@ -170,7 +236,7 @@ class RadarInterface(RadarInterfaceBase):
     return ret
 
   def _seal6(self, slot, msg, suffix, speed):
-    d = msg[f"DREL{suffix}"] + 0.375
+    d = msg[f"DREL{suffix}"] + SEAL6_DREL_BIAS_M
     y, v, a = (
       msg[f"{key}{suffix}"]
       for key in ("YREL", "VREL", "AREL")
@@ -187,6 +253,7 @@ class RadarInterface(RadarInterfaceBase):
       limit *= 0.7
 
     fresh = self.start + slot % self.count in self.updated_messages
+    prev_drel = self.seal6_prev_drel.get(slot)
     if not (
       fresh
       and msg[f"VALID{suffix}"]
@@ -198,6 +265,11 @@ class RadarInterface(RadarInterfaceBase):
       self._drop(slot)
       return
 
+    if self._seal6_low_speed_snap_untrusted(d, y, v, speed, prev_drel):
+      self._drop(slot)
+      return
+
+    self.seal6_prev_drel[slot] = d
     self.hits[slot] = self.hits.get(slot, 0) + 1
     pt = self.pts.get(slot)
     if pt is not None and (
@@ -207,8 +279,8 @@ class RadarInterface(RadarInterfaceBase):
     ):
       self.pts.pop(slot)
 
-    # Require three consecutive scans before a new return can affect fusion.
-    if self.hits[slot] >= 3:
+    publish_at = self._seal6_publish_threshold(d, y, speed)
+    if self.hits[slot] >= publish_at:
       self._publish(slot, d, y, v)
     return
 

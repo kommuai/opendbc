@@ -3,6 +3,8 @@ import unittest
 from opendbc.car import gen_empty_fingerprint, structs
 from opendbc.car.byd.interface import BYD_CONTROL_PROFILES, CarInterface as BydCarInterface
 from opendbc.car.byd.values import CAR as BYD_CAR, BydSafetyParam
+from opendbc.car.byd_legacy.interface import CarInterface as BydLegacyCarInterface
+from opendbc.car.byd_legacy.values import CAR as BYD_LEGACY_CAR
 from opendbc.car.chery.interface import CarInterface as CheryCarInterface
 from opendbc.car.chery.values import CAR as CHERY_CAR
 from opendbc.car.dnga.interface import CarInterface as DngaCarInterface
@@ -21,7 +23,7 @@ class TestKommuPlatforms(unittest.TestCase):
         self.assertEqual(cp.dashcamOnly, candidate == BYD_CAR.BYD_SEALION8_DMI)
         self.assertEqual(cp.safetyConfigs[0].safetyModel, structs.CarParams.SafetyModel.byd)
         if candidate == BYD_CAR.BYD_SEAL6:
-          self.assertEqual(cp.safetyConfigs[0].safetyParam, BydSafetyParam.CAM_LKA_OP_LONG)
+          self.assertEqual(cp.safetyConfigs[0].safetyParam, BydSafetyParam.OP_LONG)
         elif candidate == BYD_CAR.BYD_M6:
           self.assertEqual(cp.safetyConfigs[0].safetyParam, 3)
 
@@ -32,6 +34,19 @@ class TestKommuPlatforms(unittest.TestCase):
   def test_byd_diagnostic_sealion8_stays_dashcam(self):
     cp = BydCarInterface.get_params(BYD_CAR.BYD_SEALION8_DMI, gen_empty_fingerprint(), [], False, False, False)
     self.assertTrue(cp.dashcamOnly)
+
+  def test_byd_legacy_song_plus_uses_torque_and_byd_legacy_safety(self):
+    cp = BydLegacyCarInterface.get_params(BYD_LEGACY_CAR.BYD_SONG_PLUS_DMI_21, gen_empty_fingerprint(), [], False, False, False)
+    self.assertEqual(cp.brand, "byd")
+    self.assertEqual(cp.safetyConfigs[0].safetyModel, structs.CarParams.SafetyModel.bydLegacy)
+    self.assertEqual(cp.steerControlType, structs.CarParams.SteerControlType.torque)
+    self.assertTrue(cp.pcmCruise)
+    self.assertTrue(cp.radarUnavailable)
+    self.assertFalse(cp.dashcamOnly)
+
+    interface = BydLegacyCarInterface(cp)
+    self.assertEqual(interface.CS.__class__.__module__, "opendbc.car.byd_legacy.carstate")
+    self.assertEqual(interface.CC.__class__.__module__, "opendbc.car.byd_legacy.carcontroller")
 
   def test_proton_safety_and_controller(self):
     cp = ProtonCarInterface.get_params(

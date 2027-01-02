@@ -6,13 +6,13 @@ from opendbc.car import Bus
 from opendbc.car.byd.bydcan import (
   create_accel_command,
   create_can_steer_command,
-  create_cam_lkas_hud,
+  create_lkas_hud,
   create_resume_sequence,
   create_steering_torque_spoof_camera,
   send_buttons,
 )
 from opendbc.car.byd.values import (
-  DBC, CAR, CANBUS, BYD_OP_LONG_PLATFORMS, BYD_ATTO_STYLE_PLATFORMS, PLATFORM_CAM_LKA,
+  DBC, CAR, CANBUS, BYD_OP_LONG_PLATFORMS, BYD_ATTO_STYLE_PLATFORMS, BYD_CAM_BUS_ACC_PLATFORMS,
   CarControllerParams,
 )
 
@@ -24,20 +24,11 @@ from opendbc.car.vehicle_model import VehicleModel
 from opendbc.car.byd.sng_radar import make_sng_lead_ready_fn
 from opendbc.car.sng_helper import SngHelper
 from opendbc.car.interfaces import CarControllerBase
-from opendbc.car.lateral import apply_steer_angle_limits_vm, lowpass_steer_cmd
+from opendbc.car.lateral import apply_steer_angle_limits_vm
 
-STEER_LOWPASS_HZ = 2
-STEER_DT = 0.02
 MAX_STEER_ANGLE_OFFSET_DEG = 10
 # Degrees: warn on HUD when command hits angle safety envelope (meas offset or global max).
 STEER_ANGLE_LIMIT_WARN_EPS_DEG = 0.08
-# Seal 6 angle path: hard-drop STEER_REQ on driver override (MAIN_TORQUE only).
-# Thresholds from Seal6 logs: straight LKA (no driver) p95=7.6 Nm, p50=0.7 Nm.
-SEAL6_DRIVER_OVERRIDE_ENABLED = True
-SEAL6_OVERRIDE_ENTER_NM = 25
-SEAL6_OVERRIDE_EXIT_NM = 4
-SEAL6_OVERRIDE_ENTER_FRAMES = 5   # 50ms at 100Hz CC; drop LKA torque glitches
-SEAL6_OVERRIDE_EXIT_FRAMES = 20   # 0.2s at 100Hz CC
 LKA_COOLDOWN_MIN_FRAMES = 30
 SPOOF_DURATION_FRAMES = 50
 SPOOF_CYCLE_FRAMES = 150
@@ -61,9 +52,6 @@ class CarController(CarControllerBase):
     self.prev_cruise_enabled = self.sng_ready_enter = False
     self.lka_latched = False
     self.button_send_bus = CANBUS.cam_bus if CP.carFingerprint in BYD_ATTO_STYLE_PLATFORMS else CANBUS.main_bus
-    self.seal6_steer_override = False
-    self.seal6_override_clear = 0
-    self.seal6_override_enter = 0
     self.resume_sequence_frames = []
     self.resume_sequence_next_frame = 0
     self.sng_saw_wait = False
@@ -171,19 +159,19 @@ class CarController(CarControllerBase):
     if not lat_active:
       return meas_deg, False
 
-    after_lowpass = lowpass_steer_cmd(actuators.steeringAngleDeg, self.last_apply_angle, cutoff_hz=STEER_LOWPASS_HZ, dt=STEER_DT)
     # Apply the measured-angle window before the VM limiter so a later clip
     # cannot undo the Panda safety envelope.
     requested_angle = float(np.clip(
-      after_lowpass,
+      actuators.steeringAngleDeg,
       meas_deg - MAX_STEER_ANGLE_OFFSET_DEG,
       meas_deg + MAX_STEER_ANGLE_OFFSET_DEG,
     ))
-    # Panda applies the same wheelSpeedFactor as CarState vEgoRaw.
+    # Panda RX speed is before wheelSpeedFactor; CarState vEgoRaw includes the factor.
+    safety_speed = CS.out.vEgoRaw / self.CP.wheelSpeedFactor
     apply_angle = apply_steer_angle_limits_vm(
       requested_angle,
       self.last_apply_angle,
-      CS.out.vEgoRaw,
+      safety_speed,
       meas_deg,
       lat_active,
       CarControllerParams,
@@ -192,7 +180,7 @@ class CarController(CarControllerBase):
     self.last_apply_angle = apply_angle
 
     eps = STEER_ANGLE_LIMIT_WARN_EPS_DEG
-    steer_angle_limited = abs(after_lowpass - apply_angle) > eps
+    steer_angle_limited = abs(requested_angle - apply_angle) > eps
     return apply_angle, steer_angle_limited
 
   def update(self, CC, CS, now_nanos):
@@ -208,37 +196,7 @@ class CarController(CarControllerBase):
     self._update_sng(CC, CS, can_sends)
 
     lat_active = (self.lka_cooldown > LKA_COOLDOWN_MIN_FRAMES) and enabled and self.lka_active and not CS.out.standstill
-    steer_req = lat_active
-    if self.CP.carFingerprint == CAR.BYD_SEAL6 and SEAL6_DRIVER_OVERRIDE_ENABLED:
-      driver_torque = abs(CS.out.steeringTorque)
-      if not lat_active:
-        self.seal6_steer_override = False
-        self.seal6_override_clear = 0
-        self.seal6_override_enter = 0
-      elif self.seal6_steer_override:
-        if driver_torque <= SEAL6_OVERRIDE_EXIT_NM:
-          self.seal6_override_clear += 1
-          if self.seal6_override_clear >= SEAL6_OVERRIDE_EXIT_FRAMES:
-            self.seal6_steer_override = False
-            self.seal6_override_clear = 0
-            self.seal6_override_enter = 0
-            self.last_apply_angle = CS.out.steeringAngleDeg
-        else:
-          self.seal6_override_clear = 0
-      elif driver_torque >= SEAL6_OVERRIDE_ENTER_NM:
-        self.seal6_override_enter += 1
-        if self.seal6_override_enter >= SEAL6_OVERRIDE_ENTER_FRAMES:
-          self.seal6_steer_override = True
-          self.seal6_override_clear = 0
-          self.seal6_override_enter = 0
-      else:
-        self.seal6_override_enter = 0
-      if self.seal6_steer_override:
-        steer_req = False
-    elif self.CP.carFingerprint == CAR.BYD_SEAL6:
-      self.seal6_steer_override = False
-      self.seal6_override_clear = 0
-      self.seal6_override_enter = 0
+    steer_req = lat_active and not (self.CP.carFingerprint == CAR.BYD_SEAL6 and CS.out.steeringPressed)
 
     # Start each active interval from the measured wheel angle, matching Panda's
     # inactive-command reset and preventing a stale rate-limiter baseline.
@@ -251,7 +209,7 @@ class CarController(CarControllerBase):
     # Steer TX is normally 50Hz; while Seal6 is overriding, TX STEER_REQ=0 every frame so the
     # EPS never sees a gap that looks like "still requesting" between even frames.
     send_steer = (self.frame % 2) == 0 or (
-      self.CP.carFingerprint == CAR.BYD_SEAL6 and self.seal6_steer_override
+      self.CP.carFingerprint == CAR.BYD_SEAL6 and lat_active and CS.out.steeringPressed
     )
     if send_steer:
       if self.frame % 2 == 0:
@@ -267,7 +225,7 @@ class CarController(CarControllerBase):
         create_can_steer_command(
           self.packer,
           apply_angle,
-          steer_req if self.CP.carFingerprint == CAR.BYD_SEAL6 else lat_active,
+          steer_req,
           CS.out.standstill,
           CS.lkas_healthy,
           CS.lkas_rdy_btn or CS.out.brakePressed,
@@ -275,7 +233,7 @@ class CarController(CarControllerBase):
       )
       if self.frame % 2 == 0:
         can_sends.append(
-          create_cam_lkas_hud(
+          create_lkas_hud(
             self.packer,
             lat_active,
             CS.lkas_hud_passthrough,
@@ -288,7 +246,7 @@ class CarController(CarControllerBase):
           brake_hold = CS.out.standstill and actuators.accel < 0
           can_sends.append(create_accel_command(self.packer, actuators.accel, long_active, self.accel_mult, brake_hold))
 
-    if self.CP.carFingerprint in PLATFORM_CAM_LKA:
+    if self.CP.carFingerprint in BYD_CAM_BUS_ACC_PLATFORMS:
       if self.CP.carFingerprint == CAR.BYD_ATTO_3:
         spoof_active = True
         send_spoof = (self.frame % 2) == 0
