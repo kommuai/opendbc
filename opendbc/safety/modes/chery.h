@@ -89,12 +89,18 @@ static void chery_rx_hook(const CANPacket_t *msg) {
       update_sample(&safety.angle_meas, chery_t1_angle(msg));
     }
     if ((msg->addr == CHERY_WHEELSPEED_2) && (GET_LEN(msg) >= 4U)) {
-      const uint32_t fl = ((uint32_t)msg->data[0] << 8U) | msg->data[1];
-      const uint32_t fr = ((uint32_t)msg->data[2] << 8U) | msg->data[3];
-      const float speed = ((float)fl + (float)fr) * 0.5f * 0.01f * KPH_TO_MS;
-      safety.chery_ws_fl_raw = (uint16_t)fl;
-      safety.chery_ws_fr_raw = (uint16_t)fr;
-      safety.chery_vehicle_stopped = (fl < 100U) && (fr < 100U);
+      safety.chery_ws_fl_raw = (uint16_t)(((uint16_t)msg->data[0] << 8U) | msg->data[1]);
+      safety.chery_ws_fr_raw = (uint16_t)(((uint16_t)msg->data[2] << 8U) | msg->data[3]);
+      safety.chery_vehicle_stopped = (safety.chery_ws_fl_raw < 100U) && (safety.chery_ws_fr_raw < 100U);
+    } else if ((msg->addr == CHERY_WHEELSPEED_1) && (GET_LEN(msg) >= 4U)) {
+      safety.chery_ws_bl_raw = (uint16_t)(((uint16_t)msg->data[0] << 8U) | msg->data[1]);
+      safety.chery_ws_br_raw = (uint16_t)(((uint16_t)msg->data[2] << 8U) | msg->data[3]);
+    } else {
+      /* no action */
+    }
+    if (((msg->addr == CHERY_WHEELSPEED_2) || (msg->addr == CHERY_WHEELSPEED_1)) && (GET_LEN(msg) >= 4U)) {
+      const float speed = ((float)safety.chery_ws_fl_raw + (float)safety.chery_ws_fr_raw +
+                           (float)safety.chery_ws_bl_raw + (float)safety.chery_ws_br_raw) * 0.01f * KPH_TO_MS * 0.25f;
       safety.vehicle_moving = speed > (0.01f / 0.891f);
       UPDATE_VEHICLE_SPEED(speed);
     }
@@ -185,7 +191,7 @@ static void chery_rx_hook(const CANPacket_t *msg) {
   }
 
   if ((msg->bus == 0U) && !safety_setup.chery_omoda_safety && !safety_setup.chery_tiggo22_safety &&
-      !safety_setup.chery_jetour_safety && !safety_setup.chery_icaur_safety) {
+      !safety_setup.chery_icaur_safety) {
     if ((msg->addr == CHERY_GAS) && (GET_LEN(msg) >= 7U)) {
       safety.gas_pressed = ((msg->data[6] & 0x3FU) > CHERY_J7_GAS_THRESHOLD);
     }
@@ -223,7 +229,10 @@ static safety_config chery_init(uint16_t param) {
   static const RxCheck chery_rx_checks_jetour[] = {
     CHERY_RX_LINE(CHERY_HUD, 2U, 8U, 20U),
     CHERY_RX_LINE(CHERY_WHEELSPEED_2, 0U, 8U, 50U),
+    CHERY_RX_LINE(CHERY_WHEELSPEED_1, 0U, 8U, 50U),
     CHERY_RX_LINE(CHERY_EPS, 0U, 8U, 100U),
+    CHERY_RX_LINE(CHERY_GAS, 0U, 8U, 50U),
+    CHERY_RX_LINE(CHERY_BRAKE_PEDAL, 0U, 8U, 50U),
   };
   static const RxCheck chery_rx_checks_omoda[] = {
     CHERY_RX_LINE(CHERY_HUD, 0U, 8U, 20U),
