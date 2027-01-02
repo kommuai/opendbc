@@ -3,7 +3,7 @@ import math
 from opendbc.can import CANDefine, CANParser
 from opendbc.car import Bus
 from opendbc.car.common.conversions import Conversions as CV
-from opendbc.car.byd.bydcan import pack_lkas_hud_status_passthrough
+from opendbc.car.byd.bydcan import LkasHudPassthrough, pack_lkas_hud_status_passthrough
 from opendbc.car.interfaces import CarStateBase
 from openpilot.common.params import Params
 from opendbc.car.byd.values import (
@@ -25,18 +25,8 @@ class CarState(CarStateBase):
 
     self.is_cruise_latch = False
     self.prev_angle = 0
-    self.lss_state = 0
-    self.lss_alert = 0
-    self.tsr = 0
-    self.ahb = 0
-    self.passthrough = 0
     self.lka_on = 0
-    self.HMA = 0
-    self.pt2 = 0
-    self.pt3 = 0
-    self.pt4 = 0
-    self.pt5 = 0
-    self.lkas_hud_status_passthrough = 0
+    self.lkas_hud_passthrough = LkasHudPassthrough(0, 0, 0, 0, (0, 0, 0), 0)
     self.lkas_rdy_btn = False
     self.op_long = True
     self.distance_val = 0
@@ -60,19 +50,19 @@ class CarState(CarStateBase):
     ret = structs.CarState.new_message()
     ret.buttonEvents = []
 
-    self.tsr = cp_cam.vl["LKAS_HUD_ADAS"]["TSR"]
-    self.lka_on = cp_cam.vl["LKAS_HUD_ADAS"]["STEER_ACTIVE_ACTIVE_LOW"]
+    hud = cp_cam.vl["LKAS_HUD_ADAS"]
+    self.lkas_hud_passthrough = LkasHudPassthrough(
+      lss_state=hud["LSS_STATE"],
+      lss_alert=hud["SETTINGS"],
+      tsr=hud["TSR"],
+      status_chunk=pack_lkas_hud_status_passthrough(hud["SET_ME_XFF"], hud["TSR_STATUS"]),
+      pt=(hud["PT2"], hud["PT3"], hud["PT4"]),
+      lka_on=hud["STEER_ACTIVE_ACTIVE_LOW"],
+    )
+    self.lka_on = self.lkas_hud_passthrough.lka_on
 
     self.lkas_rdy_btn = (pcm := cp.vl["PCM_BUTTONS"])["LKAS_ON_BTN"]
     self.res_btn = bool(pcm["RES_BTN"] and (pcm["SET_BTN"] or self.CP.carFingerprint in BYD_OP_LONG_PLATFORMS))
-    self.abh = cp_cam.vl["LKAS_HUD_ADAS"]["SET_ME_XFF"]
-    self.passthrough = cp_cam.vl["LKAS_HUD_ADAS"]["TSR_STATUS"]
-    self.HMA = cp_cam.vl["LKAS_HUD_ADAS"]["HMA"]
-    self.pt2 = cp_cam.vl["LKAS_HUD_ADAS"]["PT2"]
-    self.pt3 = cp_cam.vl["LKAS_HUD_ADAS"]["PT3"]
-    self.pt4 = cp_cam.vl["LKAS_HUD_ADAS"]["PT4"]
-    self.pt5 = cp_cam.vl["LKAS_HUD_ADAS"]["PT5"]
-    self.lkas_hud_status_passthrough = pack_lkas_hud_status_passthrough(self.abh, self.passthrough)
     self.lkas_healthy = bool(cp_cam.vl["STEERING_MODULE_ADAS"]["EPS_OK"])
 
     ret.brakeHoldActive = False
@@ -226,8 +216,6 @@ class CarState(CarStateBase):
       ret.leftBlindspot = bool(cp.vl["BSM"]["LEFT_APPROACH"])
       ret.rightBlindspot = bool(cp.vl["BSM"]["RIGHT_APPROACH"])
 
-    self.lss_state = cp_cam.vl["LKAS_HUD_ADAS"]["LSS_STATE"]
-    self.lss_alert = cp_cam.vl["LKAS_HUD_ADAS"]["SETTINGS"]
     return ret
 
   @staticmethod

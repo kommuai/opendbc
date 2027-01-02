@@ -13,9 +13,7 @@ from opendbc.car.byd.bydcan import (
 )
 from opendbc.car.byd.values import (
   DBC, CAR, CANBUS, BYD_OP_LONG_PLATFORMS, BYD_ATTO_STYLE_PLATFORMS, PLATFORM_CAM_LKA,
-)
-from opendbc.car.byd.values import (
-  CamLkaCarControllerParams as CarControllerParams, CamLkaSafetyControllerParams,
+  CarControllerParams,
 )
 
 
@@ -25,7 +23,7 @@ def get_safety_CP():
 from opendbc.car.vehicle_model import VehicleModel
 from opendbc.car.sng_helper import SngHelper
 from opendbc.car.interfaces import CarControllerBase
-from opendbc.car.lateral import apply_std_steer_angle_limits, apply_steer_angle_limits_vm, lowpass_steer_cmd
+from opendbc.car.lateral import apply_steer_angle_limits_vm, lowpass_steer_cmd
 
 STEER_LOWPASS_HZ = 2
 STEER_DT = 0.02
@@ -168,31 +166,22 @@ class CarController(CarControllerBase):
     if not lat_active:
       return meas_deg, False
 
-    limits = CarControllerParams.ANGLE_LIMITS
     after_lowpass = lowpass_steer_cmd(actuators.steeringAngleDeg, self.last_apply_angle, cutoff_hz=STEER_LOWPASS_HZ, dt=STEER_DT)
-    # Apply the camera branch's measured-angle window to the target before either
-    # rate limiter, so no later clip can undo the camera or Panda safety limits.
+    # Apply the measured-angle window before the VM limiter so a later clip
+    # cannot undo the Panda safety envelope.
     requested_angle = float(np.clip(
       after_lowpass,
       meas_deg - MAX_STEER_ANGLE_OFFSET_DEG,
       meas_deg + MAX_STEER_ANGLE_OFFSET_DEG,
     ))
-    camera_limited = apply_std_steer_angle_limits(
-      requested_angle,
-      self.last_apply_angle,
-      CS.out.vEgo,
-      meas_deg,
-      lat_active,
-      limits,
-    )
     # Panda and CarState use calibrated wheel speed. Keep the Panda tolerance as headroom.
     apply_angle = apply_steer_angle_limits_vm(
-      camera_limited,
+      requested_angle,
       self.last_apply_angle,
       CS.out.vEgoRaw,
       meas_deg,
       lat_active,
-      CamLkaSafetyControllerParams,
+      CarControllerParams,
       self.VM,
     )
     self.last_apply_angle = apply_angle
@@ -284,16 +273,7 @@ class CarController(CarControllerBase):
           create_cam_lkas_hud(
             self.packer,
             lat_active,
-            CS.lss_state,
-            CS.lss_alert,
-            CS.tsr,
-            CS.HMA,
-            CS.pt2,
-            CS.pt3,
-            CS.pt4,
-            CS.pt5,
-            CS.lkas_hud_status_passthrough,
-            CS.lka_on,
+            CS.lkas_hud_passthrough,
             hand_on_wheel_warning,
           )
         )

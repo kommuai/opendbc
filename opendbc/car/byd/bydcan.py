@@ -3,6 +3,7 @@ def byd_checksum(address: int, sig, d: bytearray) -> int:
 
 
 import random
+from typing import NamedTuple
 
 from opendbc.car import rate_limit
 from opendbc.car.byd.values import CANBUS
@@ -89,6 +90,15 @@ def create_accel_command(packer, accel, enabled, accel_mult, brake_hold):
   return packer.make_can_msg("ACC_CMD", 0, values)
 
 
+class LkasHudPassthrough(NamedTuple):
+  lss_state: int
+  lss_alert: int
+  tsr: int
+  status_chunk: int
+  pt: tuple[int, int, int]
+  lka_on: int
+
+
 def pack_lkas_hud_status_passthrough(ahb, tsr_status):
   # SET_ME_XFF (8 bits) + TSR_STATUS (3 bits) are continuous in LKAS_HUD_ADAS.
   return ((int(ahb) & 0xFF) << 3) | (int(tsr_status) & 0x7)
@@ -101,22 +111,21 @@ def unpack_lkas_hud_status_passthrough(chunk):
   return ahb, tsr_status
 
 
-def create_cam_lkas_hud(packer, lat_active, lss_state, lss_alert, tsr,
-                    hma, pt2, pt3, pt4, pt5, hud_status_passthrough, lka_on,
-                    hand_on_wheel_warning):
-  ahb_from_chunk, passthrough_from_chunk = unpack_lkas_hud_status_passthrough(hud_status_passthrough)
+def create_cam_lkas_hud(packer, lat_active, hud_pt: LkasHudPassthrough, hand_on_wheel_warning):
+  ahb, tsr_status = unpack_lkas_hud_status_passthrough(hud_pt.status_chunk)
+  pt2, pt3, pt4 = hud_pt.pt
   values = {
-    "STEER_ACTIVE_ACTIVE_LOW": lka_on,
+    "STEER_ACTIVE_ACTIVE_LOW": hud_pt.lka_on,
     "LEFT_LANE_VISIBLE": lat_active,
     "LKAS_ENABLED": lat_active,
     "RIGHT_LANE_VISIBLE": lat_active,
-    "LSS_STATE": lss_state,
+    "LSS_STATE": hud_pt.lss_state,
     "SET_ME_1_2": 1,
-    "SETTINGS": lss_alert,
-    "TSR_STATUS": passthrough_from_chunk,
-    "SET_ME_XFF": ahb_from_chunk,
+    "SETTINGS": hud_pt.lss_alert,
+    "TSR_STATUS": tsr_status,
+    "SET_ME_XFF": ahb,
     "HAND_ON_WHEEL_WARNING": bool(hand_on_wheel_warning),
-    "TSR": tsr,
+    "TSR": hud_pt.tsr,
     "HMA": 0, # Could be red lane related (the first bit from the left)
     "PT2": pt2,
     "PT3": pt3,
