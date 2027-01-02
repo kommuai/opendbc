@@ -19,7 +19,10 @@ class SngHelper:
     self.radar_sm = None
 
   def lead_ready(self):
-    from openpilot.cereal import messaging
+    try:
+      from openpilot.cereal import messaging
+    except ImportError:
+      return False
 
     if self.radar_sm is None:
       self.radar_sm = messaging.SubMaster(["radarState"])

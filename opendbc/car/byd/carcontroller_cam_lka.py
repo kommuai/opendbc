@@ -184,11 +184,12 @@ class CarController(CarControllerBase):
       lat_active,
       limits,
     )
-    # Panda and CarState use calibrated wheel speed. Keep the Panda tolerance as headroom.
+    # Panda RX speed is before wheelSpeedFactor; CarState vEgoRaw includes the factor.
+    safety_speed = CS.out.vEgoRaw / self.CP.wheelSpeedFactor
     apply_angle = apply_steer_angle_limits_vm(
       camera_limited,
       self.last_apply_angle,
-      CS.out.vEgoRaw,
+      safety_speed,
       meas_deg,
       lat_active,
       CamLkaSafetyControllerParams,
