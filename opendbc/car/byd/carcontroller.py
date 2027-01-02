@@ -24,8 +24,10 @@ from opendbc.car.vehicle_model import VehicleModel
 from opendbc.car.byd.sng_radar import make_sng_lead_ready_fn
 from opendbc.car.sng_helper import SngHelper
 from opendbc.car.interfaces import CarControllerBase
-from opendbc.car.lateral import apply_steer_angle_limits_vm
+from opendbc.car.lateral import apply_steer_angle_limits_vm, lowpass_steer_cmd
 
+STEER_LOWPASS_HZ = 2
+STEER_DT = 0.02
 MAX_STEER_ANGLE_OFFSET_DEG = 10
 # Degrees: warn on HUD when command hits angle safety envelope (meas offset or global max).
 STEER_ANGLE_LIMIT_WARN_EPS_DEG = 0.08
@@ -159,10 +161,16 @@ class CarController(CarControllerBase):
     if not lat_active:
       return meas_deg, False
 
+    after_lowpass = lowpass_steer_cmd(
+      actuators.steeringAngleDeg,
+      self.last_apply_angle,
+      cutoff_hz=STEER_LOWPASS_HZ,
+      dt=STEER_DT,
+    )
     # Apply the measured-angle window before the VM limiter so a later clip
     # cannot undo the Panda safety envelope.
     requested_angle = float(np.clip(
-      actuators.steeringAngleDeg,
+      after_lowpass,
       meas_deg - MAX_STEER_ANGLE_OFFSET_DEG,
       meas_deg + MAX_STEER_ANGLE_OFFSET_DEG,
     ))
@@ -180,7 +188,7 @@ class CarController(CarControllerBase):
     self.last_apply_angle = apply_angle
 
     eps = STEER_ANGLE_LIMIT_WARN_EPS_DEG
-    steer_angle_limited = abs(requested_angle - apply_angle) > eps
+    steer_angle_limited = abs(after_lowpass - apply_angle) > eps
     return apply_angle, steer_angle_limited
 
   def _append_camera_torque_spoof(self, can_sends, lat_active, steer_req, main_torque):

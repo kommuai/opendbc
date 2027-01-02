@@ -28,16 +28,10 @@ class TestSealion8Dmi(unittest.TestCase):
     pt.vl["PEDAL"]["POWER_MODE"] = 1
     pt.vl["PEDAL"]["DRIVE_MODE"] = 3
     pt.vl["PEDAL"]["STILL_GENERATOR"] = 1
-    pt.vl["ECM"]["ENG_RPM"] = 875.0
-    pt.vl["EPB_NG"]["EPB_ACTIVE"] = 2
-    pt.vl["EPB_NG"]["EPB_STATUS"] = 3
-    pt.vl["ESC"]["VEHICLE_SPEED"] = 47.27
     pt.vl["IPB"]["BRAKE_PRESSED"] = 1
     pt.ts_nanos["IPB"]["BRAKE_PRESSED"] = 1
     pt.vl["PEDAL_PRESSED"]["PEDAL_PRESSED_ACTIVE_LOW"] = 1
     pt.ts_nanos["PEDAL_PRESSED"]["PEDAL_PRESSED_ACTIVE_LOW"] = 1
-    pt.vl["ACCEL_SENSOR"]["LATERAL"] = -0.1
-    pt.vl["ACC_AEB"]["PAYLOAD"] = 123456
     pt.vl["ACCEL_SENSOR"]["LONGITUDE"] = 0.25
     cam.vl["ACC_HUD_ADAS"]["ERROR"] = 3
     cam.vl["ACC_HUD_ADAS"]["SET_SPEED"] = 59

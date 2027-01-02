@@ -6,24 +6,21 @@ class DriverSteerTorqueLatch:
   EXIT_NM = 4.0
   ENTER_FRAMES = 5
   EXIT_FRAMES = 20
-  DISENGAGE_HOLD_FRAMES = 100
 
   def __init__(self):
     self._active = False
     self._enter_count = 0
     self._exit_count = 0
-    self._disengage_count = 0
 
   def reset(self):
     self._active = False
     self._enter_count = 0
     self._exit_count = 0
-    self._disengage_count = 0
 
-  def update(self, main_torque_abs: float, latch_enabled: bool) -> tuple[bool, bool]:
+  def update(self, main_torque_abs: float, latch_enabled: bool) -> bool:
     if not latch_enabled:
       self.reset()
-      return False, False
+      return False
 
     if self._active:
       if main_torque_abs <= self.EXIT_NM:
@@ -43,10 +40,4 @@ class DriverSteerTorqueLatch:
     else:
       self._enter_count = 0
 
-    if main_torque_abs >= self.ENTER_NM:
-      self._disengage_count += 1
-    else:
-      self._disengage_count = 0
-    disengage = self._disengage_count >= self.DISENGAGE_HOLD_FRAMES
-
-    return self._active, disengage
+    return self._active

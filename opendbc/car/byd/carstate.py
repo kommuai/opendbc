@@ -107,13 +107,11 @@ class CarState(CarStateBase):
     driver_eps_torque = cp.vl["STEER_MODULE_2"]["DRIVER_EPS_TORQUE"]
     if self.is_sealion8_dmi:
       ret.steeringPressed = False
-      ret.steeringDisengage = False
     elif not self.is_seal6:
       ret.steeringTorqueEps = driver_eps_torque * steer_dir
       ret.steeringPressed = self.update_steering_pressed(
         abs(ret.steeringTorqueEps) > CCP.STEER_DRIVER_OVERRIDE, 5,
       )
-      ret.steeringDisengage = abs(ret.steeringTorqueEps) > CCP.STEER_DRIVER_DISENGAGE
     else:
       ret.steeringTorqueEps = driver_eps_torque * steer_dir
 
@@ -173,9 +171,7 @@ class CarState(CarStateBase):
 
     if self.is_seal6:
       latch_enabled = ret.cruiseState.enabled and not ret.standstill
-      pressed, disengage = self.seal6_steer_latch.update(abs(ret.steeringTorque), latch_enabled)
-      ret.steeringPressed = pressed
-      ret.steeringDisengage = disengage
+      ret.steeringPressed = self.seal6_steer_latch.update(abs(ret.steeringTorque), latch_enabled)
 
     ret.leftBlinker = bool(cp.vl["STALKS"]["LEFT_BLINKER"])
     ret.rightBlinker = bool(cp.vl["STALKS"]["RIGHT_BLINKER"])
@@ -212,11 +208,7 @@ class CarState(CarStateBase):
       signals.append(("BSM", 20))
 
     if CP.carFingerprint == CAR.BYD_SEALION8_DMI:
-      signals.append(("ECM", math.nan))
       signals.append(("ACCEL_SENSOR", math.nan))
-      signals.append(("ACC_AEB", math.nan))
-      signals.append(("EPB_NG", math.nan))
-      signals.append(("ESC", math.nan))
       signals.append(("IPB", math.nan))
       signals.append(("PEDAL_PRESSED", math.nan))
       signals.append(("YAW_SENSOR", math.nan))

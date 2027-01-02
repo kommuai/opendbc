@@ -29,7 +29,6 @@ class CarControllerParams:
   )
 
   STEER_DRIVER_OVERRIDE = 10   # EPS torque threshold for soft override (Nm)
-  STEER_DRIVER_DISENGAGE = 30  # EPS torque threshold for hard disengage (Nm)
 
 
 @dataclass
