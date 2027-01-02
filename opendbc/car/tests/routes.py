@@ -49,6 +49,7 @@ non_tested_cars = [
 
   # Kommu BYD / DNGA / Proton / Chery — no golden route yet (no rlog on upload)
   BYD.BYD_SONG_PLUS_DMI_21,
+  BYD.BYD_SEALION8_DMI,  # needs engage rlog; fleet logs are dashcamOnly / diagnostic
   BYD.BYD_SHARK,
   DNGA.PERODUA_ATIVA,
   GEELY.GEELY_GALAXY_E5,
@@ -374,7 +375,6 @@ routes = [
   CarTestRoute("cd94c0bb0c322d13/2026-11-23--00-52-25", BYD.BYD_M6, segment=39),
   CarTestRoute("e562cd5e6e94bd77/2026-11-23--03-13-38", BYD.BYD_SEALION7, segment=11),
   CarTestRoute("83cf07d8da9fe263/2026-11-23--03-50-12", BYD.BYD_SEAL, segment=18),
-  CarTestRoute("3d73d2b381901eb6/2026-11-10--02-17-07", BYD.BYD_SEALION8_DMI, segment=9),
 
   CarTestRoute(f"{_GOLDEN}/2026-05-22--10-14-39", DNGA.PERODUA_MYVI),
   CarTestRoute(f"{_GOLDEN}/2026-11-23--09-03-25", DNGA.PERODUA_ALZA),
