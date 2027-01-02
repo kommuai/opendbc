@@ -4,14 +4,14 @@ from opendbc.can import CANDefine, CANParser
 from opendbc.car import Bus
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.byd.bydcan import LkasHudPassthrough, pack_lkas_hud_status_passthrough
-from opendbc.car.interfaces import CarStateBase
 from opendbc.car.byd.driver_steer_latch import DriverSteerTorqueLatch
+from opendbc.car.interfaces import CarStateBase
 from openpilot.common.params import Params
 from opendbc.car.byd.values import (
   BydParamsWriter,
   BYD_PERSONALITY_DISTANCE_VALUES, update_byd_distance_personality,
-  DBC, CANBUS, HUD_MULTIPLIER, CAR, BYD_OP_LONG_PLATFORMS,
-  BYD_ACC_ON2_PLATFORMS,
+  DBC, CANBUS, HUD_MULTIPLIER, CAR, BYD_OP_LONG_PLATFORMS, BYD_ACC_ON2_PLATFORMS,
+  CarControllerParams as CCP,
 )
 
 
@@ -21,29 +21,25 @@ class CarState(CarStateBase):
     can_define = CANDefine(DBC[CP.carFingerprint][Bus.pt])
     self.shifter_values = can_define.dv["DRIVE_STATE"]["GEAR"]
     self.is_sealion8_dmi = CP.carFingerprint == CAR.BYD_SEALION8_DMI
+    self.is_seal6 = CP.carFingerprint == CAR.BYD_SEAL6
 
     self.is_cruise_latch = False
     self.prev_angle = 0
     self.lka_on = 0
     self.lkas_hud_passthrough = LkasHudPassthrough(0, 0, 0, 0, (0, 0, 0), 0)
     self.lkas_rdy_btn = False
-    self.op_long = True
+    self.op_long = CP.carFingerprint in BYD_OP_LONG_PLATFORMS
     self.distance_val = 0
     self.params: BydParamsWriter = Params()
     self.cruise_standstill = False
     self.standstill_wait = False
     self.sng_pcm_idle = None
-    self.driver_steer_latch = DriverSteerTorqueLatch() if CP.carFingerprint == CAR.BYD_SEAL6 else None
-
-  def _select_long_parser(self, cp, cp_cam):
-    self.op_long = self.CP.carFingerprint in BYD_OP_LONG_PLATFORMS
-    return cp_cam
+    self.seal6_steer_latch = DriverSteerTorqueLatch()
 
   def update(self, can_parsers):
     cp = can_parsers[Bus.pt]
     cp_cam = can_parsers[Bus.cam]
     ret = structs.CarState.new_message()
-    ret.buttonEvents = []
 
     hud = cp_cam.vl["LKAS_HUD_ADAS"]
     self.lkas_hud_passthrough = LkasHudPassthrough(
@@ -57,21 +53,21 @@ class CarState(CarStateBase):
     self.lka_on = self.lkas_hud_passthrough.lka_on
 
     self.lkas_rdy_btn = (pcm := cp.vl["PCM_BUTTONS"])["LKAS_ON_BTN"]
-    self.res_btn = bool(pcm["RES_BTN"] and (pcm["SET_BTN"] or self.CP.carFingerprint in BYD_OP_LONG_PLATFORMS))
+    self.res_btn = bool(pcm["RES_BTN"] and (pcm["SET_BTN"] or self.op_long))
     self.lkas_healthy = bool(cp_cam.vl["STEERING_MODULE_ADAS"]["EPS_OK"])
 
     ret.brakeHoldActive = False
 
-    parser_alt = self._select_long_parser(cp, cp_cam)
+    acc = cp_cam
 
     wheel_speed_msg = "WHEEL_SPEED_ALT" if self.is_sealion8_dmi else "WHEEL_SPEED"
-    wheel_speeds = [
+    self.parse_wheel_speeds(
+      ret,
       cp.vl[wheel_speed_msg]["WHEELSPEED_FL"],
       cp.vl[wheel_speed_msg]["WHEELSPEED_FR"],
       cp.vl[wheel_speed_msg]["WHEELSPEED_BL"],
       cp.vl[wheel_speed_msg]["WHEELSPEED_BR"],
-    ]
-    self.parse_wheel_speeds(ret, *wheel_speeds)
+    )
     ret.vEgoCluster = ret.vEgo * HUD_MULTIPLIER
     # Panda uses the wheel speed before wheelSpeedFactor is applied.
     ret.standstill = ret.vEgoRaw < 0.01 * self.CP.wheelSpeedFactor
@@ -111,32 +107,31 @@ class CarState(CarStateBase):
     driver_eps_torque = cp.vl["STEER_MODULE_2"]["DRIVER_EPS_TORQUE"]
     if self.is_sealion8_dmi:
       ret.steeringPressed = False
+      ret.steeringDisengage = False
+    elif not self.is_seal6:
+      ret.steeringTorqueEps = driver_eps_torque * steer_dir
+      ret.steeringPressed = self.update_steering_pressed(
+        abs(ret.steeringTorqueEps) > CCP.STEER_DRIVER_OVERRIDE, 5,
+      )
+      ret.steeringDisengage = abs(ret.steeringTorqueEps) > CCP.STEER_DRIVER_DISENGAGE
     else:
       ret.steeringTorqueEps = driver_eps_torque * steer_dir
-      if self.CP.carFingerprint != CAR.BYD_SEAL6:
-        ret.steeringPressed = bool(abs(ret.steeringTorqueEps) > 6)
-      else:
-        ret.steeringPressed = False
-        ret.steeringDisengage = False
 
     ret.stockAeb = False
     ret.stockFcw = False
     if self.is_sealion8_dmi:
       ret.stockLkas = bool(cp_cam.vl["LKAS_HUD_ADAS"]["LKAS_ENABLED"])
-      ret.stockAeb = bool(parser_alt.vl["ACC_HUD_ADAS"]["AEB"])
-      ret.stockFcw = bool(parser_alt.vl["ACC_HUD_ADAS"]["FCW"])
-    hud_acc_on1 = bool(parser_alt.vl["ACC_HUD_ADAS"]["ACC_ON1"])
-    hud_acc_ctrl = bool(parser_alt.vl["ACC_HUD_ADAS"]["ACC_CONTROLLABLE_AND_ON"])
+      ret.stockAeb = bool(acc.vl["ACC_HUD_ADAS"]["AEB"])
+      ret.stockFcw = bool(acc.vl["ACC_HUD_ADAS"]["FCW"])
+
+    hud_acc_on1 = bool(acc.vl["ACC_HUD_ADAS"]["ACC_ON1"])
+    hud_acc_ctrl = bool(acc.vl["ACC_HUD_ADAS"]["ACC_CONTROLLABLE_AND_ON"])
     ret.cruiseState.available = hud_acc_on1 or hud_acc_ctrl
     if self.CP.carFingerprint in BYD_ACC_ON2_PLATFORMS:
-      ret.cruiseState.available |= bool(parser_alt.vl["ACC_HUD_ADAS"]["ACC_ON2"])
-    if self.CP.carFingerprint == CAR.BYD_ATTO3_ULTRA:
-      cruise_state = int(parser_alt.vl["ACC_HUD_ADAS"]["CRUISE_STATE"])
-      ret.cruiseState.available |= cruise_state in (2, 3, 4, 5, 6, 7)
+      ret.cruiseState.available |= bool(acc.vl["ACC_HUD_ADAS"]["ACC_ON2"])
 
-    hud_distance_val = int(parser_alt.vl["ACC_HUD_ADAS"]["SET_DISTANCE"])
-    notify = int(parser_alt.vl["ACC_HUD_ADAS"]["NOTIFY"])
-    # HUD follow-distance bars are the absolute LongitudinalPersonality source.
+    hud_distance_val = int(acc.vl["ACC_HUD_ADAS"]["SET_DISTANCE"])
+    notify = int(acc.vl["ACC_HUD_ADAS"]["NOTIFY"])
     if hud_distance_val in BYD_PERSONALITY_DISTANCE_VALUES and notify != 2:
       update_byd_distance_personality(self.params, self.distance_val, hud_distance_val, notify)
       self.distance_val = hud_distance_val
@@ -144,11 +139,11 @@ class CarState(CarStateBase):
     if (cp.vl["PCM_BUTTONS"]["SET_BTN"] != 0 or cp.vl["PCM_BUTTONS"]["RES_BTN"] != 0) and not ret.brakePressed:
       self.is_cruise_latch = True
 
-    if self.op_long and bool(parser_alt.vl["ACC_CMD"]["ACC_REQ_NOT_STANDSTILL"]):
+    if self.op_long and bool(acc.vl["ACC_CMD"]["ACC_REQ_NOT_STANDSTILL"]):
       self.is_cruise_latch = True
 
     if ret.cruiseState.available:
-      ret.cruiseState.speedCluster = max(int(parser_alt.vl["ACC_HUD_ADAS"]["SET_SPEED"]), 30) * CV.KPH_TO_MS
+      ret.cruiseState.speedCluster = max(int(acc.vl["ACC_HUD_ADAS"]["SET_SPEED"]), 30) * CV.KPH_TO_MS
     else:
       ret.cruiseState.speedCluster = 0
 
@@ -156,15 +151,10 @@ class CarState(CarStateBase):
     ret.cruiseState.standstill = False
     ret.cruiseState.nonAdaptive = False
 
-    # Latch clear from ACC_CMD ACC_CONTROLLABLE_AND_ON: bit often goes low under gas or at standstill
-    # while cruise should stay latched; only honor it when moving and not on the accelerator.
-    acc_cmd_controllable = self.op_long and bool(parser_alt.vl["ACC_CMD"]["ACC_CONTROLLABLE_AND_ON"])
+    acc_cmd_controllable = self.op_long and bool(acc.vl["ACC_CMD"]["ACC_CONTROLLABLE_AND_ON"])
     acc_cmd_clears_latch = (
       not acc_cmd_controllable and not ret.gasPressed and not ret.standstill
     )
-    # Latch clear from HUD ACC_ON1 / ACC_CONTROLLABLE_AND_ON: brief falling edges at standstill while
-    # latched; do not drop the latch on HUD loss alone in that case. Include a low-speed band so
-    # standstill→rollout does not clear before HUD catches up (standstill often drops first).
     hud_low_speed_hold = ret.standstill or (ret.vEgoRaw < 0.15)
     hud_clears_latch = (
       not ret.cruiseState.available and not (hud_low_speed_hold and self.is_cruise_latch)
@@ -173,7 +163,7 @@ class CarState(CarStateBase):
       self.is_cruise_latch = False
 
     if self.CP.carFingerprint in (CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SEAL6, CAR.BYD_SHARK, CAR.BYD_M6, CAR.BYD_SEALION8_DMI, CAR.BYD_ATTO3_ULTRA):
-      ret.cruiseState.enabled = (cruise_state := parser_alt.vl["ACC_HUD_ADAS"]["CRUISE_STATE"]) in (3, 5, 6, 7)
+      ret.cruiseState.enabled = (cruise_state := acc.vl["ACC_HUD_ADAS"]["CRUISE_STATE"]) in (3, 5, 6, 7)
       self.cruise_standstill = cruise_state in (6, 7) and ret.standstill
       self.standstill_wait = cruise_state == 7
       if self.is_sealion8_dmi:
@@ -181,20 +171,19 @@ class CarState(CarStateBase):
     else:
       ret.cruiseState.enabled = self.is_cruise_latch
 
+    if self.is_seal6:
+      latch_enabled = ret.cruiseState.enabled and not ret.standstill
+      pressed, disengage = self.seal6_steer_latch.update(abs(ret.steeringTorque), latch_enabled)
+      ret.steeringPressed = pressed
+      ret.steeringDisengage = disengage
+
     ret.leftBlinker = bool(cp.vl["STALKS"]["LEFT_BLINKER"])
     ret.rightBlinker = bool(cp.vl["STALKS"]["RIGHT_BLINKER"])
     ret.genericToggle = bool(cp.vl["STALKS"]["GENERIC_TOGGLE"])
-    ret.espDisabled = False
 
     if self.CP.carFingerprint != CAR.BYD_SEAL6:
       ret.leftBlindspot = bool(cp.vl["BSM"]["LEFT_APPROACH"])
       ret.rightBlindspot = bool(cp.vl["BSM"]["RIGHT_APPROACH"])
-
-    if self.driver_steer_latch is not None:
-      monitor = ret.cruiseState.enabled and not ret.standstill
-      ret.steeringPressed, ret.steeringDisengage = self.driver_steer_latch.update(
-        ret.steeringTorque, monitor,
-      )
 
     return ret
 
@@ -239,8 +228,10 @@ class CarState(CarStateBase):
     signals = [
       ("LKAS_HUD_ADAS", 50),
       ("STEERING_MODULE_ADAS", 50),
+      ("ACC_CMD", 50),
+      ("ACC_HUD_ADAS", 50),
     ]
 
-    signals.append(("ACC_CMD", 50))
-    signals.append(("ACC_HUD_ADAS", 50))
-    return CANParser(DBC[CP.carFingerprint][Bus.pt], signals, CANBUS.cam_bus)
+    # Sealion 8: full-rate ADAS copies on PT; sparse stale duplicates on bus 2.
+    bus = CANBUS.main_bus if CP.carFingerprint == CAR.BYD_SEALION8_DMI else CANBUS.cam_bus
+    return CANParser(DBC[CP.carFingerprint][Bus.pt], signals, bus)

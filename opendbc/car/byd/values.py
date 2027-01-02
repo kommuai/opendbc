@@ -4,9 +4,8 @@ from typing import Protocol
 
 from opendbc.car import ACCELERATION_DUE_TO_GRAVITY, Bus, CarSpecs, PlatformConfig, Platforms
 from opendbc.car.lateral import AngleSteeringLimitsVM, ISO_LATERAL_ACCEL
-from opendbc.car.docs_definitions import CarDocs, CarHarness, CarParts
+from opendbc.car.docs_definitions import CarDocs, CarHarness, CarParts, SupportType
 from opendbc.car.fw_query_definitions import FwQueryConfig
-
 
 # Add extra tolerance for average banked road since safety doesn't have the roll
 AVERAGE_ROAD_ROLL = 0.06  # ~3.4 degrees, 6% superelevation. higher actual roll lowers lateral acceleration
@@ -29,12 +28,8 @@ class CarControllerParams:
     MAX_ANGLE_RATE=5,  # deg/20ms frame
   )
 
-  # MAIN_TORQUE driver latch (Seal6 logs); CarState.steeringPressed + openpilot override.
-  STEER_DRIVER_OVERRIDE_ENTER_NM = 25
-  STEER_DRIVER_OVERRIDE_EXIT_NM = 4
-  STEER_DRIVER_OVERRIDE_ENTER_FRAMES = 5   # 50 ms @ 100 Hz
-  STEER_DRIVER_OVERRIDE_EXIT_FRAMES = 20   # 0.2 s @ 100 Hz
-  STEER_DRIVER_DISENGAGE_HOLD_FRAMES = 100  # sustained firm torque → steeringDisengage edge
+  STEER_DRIVER_OVERRIDE = 10   # EPS torque threshold for soft override (Nm)
+  STEER_DRIVER_DISENGAGE = 30  # EPS torque threshold for hard disengage (Nm)
 
 
 @dataclass
@@ -75,33 +70,33 @@ class CAR(Platforms):
   )
 
   BYD_M6 = BydPlatformConfig(
-    [BydCarDocs("BYD M6 2024-26")],
+    [CarDocs("BYD M6 2024-26", "All", support_type=SupportType.REVIEW)],
     CarSpecs(wheelbase=2.80, steerRatio=16.0),
     {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd_generated"},
   )
   BYD_SEAL = BydPlatformConfig(
-    [BydCarDocs("BYD Seal 2024-26")],
+    [CarDocs("BYD Seal 2024-26", "All", support_type=SupportType.REVIEW)],
     CarSpecs(wheelbase=2.92, steerRatio=16.0),
     {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd_generated"},
   )
   BYD_SEALION7 = BydPlatformConfig(
-    [BydCarDocs("BYD Sealion 7 2024-26")],
+    [CarDocs("BYD Sealion 7 2024-26", "All", support_type=SupportType.REVIEW)],
     CarSpecs(wheelbase=2.93, steerRatio=16.0),
     {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd_generated"},
   )
   BYD_SEAL6 = BydPlatformConfig(
-    [BydCarDocs("BYD Seal 6 2025-26")],
+    [CarDocs("BYD Seal 6 2025-26", "All", support_type=SupportType.REVIEW)],
     CarSpecs(wheelbase=2.79, steerRatio=16.0),
     {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_seal6_fd_generated"},
   )
   BYD_SHARK = BydPlatformConfig(
-    [BydCarDocs("BYD Shark 2024-26")],
+    [CarDocs("BYD Shark 2024-26", "All", support_type=SupportType.REVIEW)],
     CarSpecs(wheelbase=3.26, steerRatio=16.0),
     {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd_generated"},
   )
-  # Sealion 8 DM-i is diagnostic-only until control is validated.
+  # Camera-branch Sealion 8 DM-i is diagnostic-only until control is validated.
   BYD_SEALION8_DMI = BydPlatformConfig(
-    [BydCarDocs("BYD Sealion 8 DM-i 2025-26", package="DM-i FWD")],
+    [CarDocs("BYD Sealion 8 DM-i 2025-26", "DM-i FWD", support_type=SupportType.REVIEW)],
     CarSpecs(wheelbase=2.95, steerRatio=16.0),
     {Bus.pt: "byd_general_pt"},
   )
@@ -115,11 +110,10 @@ FW_QUERY_CONFIG = FwQueryConfig(
 
 DBC = CAR.create_dbc_map()
 HUD_MULTIPLIER = 1.12
-
+# Platforms with openpilot longitudinal control.
 BYD_OP_LONG_PLATFORMS = (CAR.BYD_ATTO_3, CAR.BYD_M6, CAR.BYD_SEAL6)
-# Also OR ACC_HUD_ADAS ACC_ON2 into cruiseState.available.
+# HUD ACC_ON2 extends cruiseState.available (Passive windows on cam bus ACC_HUD_ADAS).
 BYD_ACC_ON2_PLATFORMS = (CAR.BYD_SEAL6, CAR.BYD_ATTO3_ULTRA)
-
 
 BYD_DISTANCE_TO_PERSONALITY = {
   1: 0,  # 1 bar: aggressive
@@ -150,7 +144,7 @@ def update_byd_distance_personality(
 
 
 def step_byd_distance_personality(params: BydParamsWriter, distance_val: int, direction: int) -> tuple[int, bool]:
-  """Apply one distance-button press to the shared BYD distance/personality mapping."""
+  """Apply one distance-button press; used by unit tests after HUD-only personality unify."""
   if direction not in (-1, 1):
     return distance_val, False
 

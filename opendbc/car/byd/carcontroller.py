@@ -17,9 +17,9 @@ from opendbc.car.byd.values import (
 )
 
 
-def get_safety_CP():
+def get_safety_CP(car_fingerprint: str):
   from opendbc.car.byd.interface import CarInterface
-  return CarInterface.get_non_essential_params("BYD_ATTO_3")
+  return CarInterface.get_non_essential_params(car_fingerprint)
 from opendbc.car.vehicle_model import VehicleModel
 from opendbc.car.byd.sng_radar import make_sng_lead_ready_fn
 from opendbc.car.sng_helper import SngHelper
@@ -44,7 +44,7 @@ class CarController(CarControllerBase):
     self.lka_active = False
     self.last_apply_angle = 0
     self.prev_steer_req = False
-    self.VM = VehicleModel(get_safety_CP())
+    self.VM = VehicleModel(get_safety_CP(CP.carFingerprint))
     self.accel_mult = 23
     self.lka_cooldown = 0
     self.prev_press = False
@@ -183,10 +183,24 @@ class CarController(CarControllerBase):
     steer_angle_limited = abs(requested_angle - apply_angle) > eps
     return apply_angle, steer_angle_limited
 
+  def _append_camera_torque_spoof(self, can_sends, lat_active, steer_req, main_torque):
+    cycle_position = self.frame % SPOOF_CYCLE_FRAMES
+    spoof_active = cycle_position < SPOOF_DURATION_FRAMES
+    if self.CP.carFingerprint == CAR.BYD_SEAL6 and not steer_req:
+      spoof_active = False
+    if (self.frame % 5) == 0:
+      can_sends.append(
+        create_steering_torque_spoof_camera(self.packer, lat_active, main_torque, spoof_active)
+      )
+
   def update(self, CC, CS, now_nanos):
     del now_nanos
     if self.CP.carFingerprint == CAR.BYD_SEALION8_DMI:
-      return CC.actuators.as_builder(), []
+      can_sends = []
+      main_torque = CS.out.steeringTorque if CS is not None else 0.0
+      self._append_camera_torque_spoof(can_sends, lat_active=False, steer_req=False, main_torque=main_torque)
+      self.frame += 1
+      return CC.actuators.as_builder(), can_sends
     can_sends = []
     enabled = CC.latActive
     actuators = CC.actuators
@@ -196,7 +210,7 @@ class CarController(CarControllerBase):
     self._update_sng(CC, CS, can_sends)
 
     lat_active = (self.lka_cooldown > LKA_COOLDOWN_MIN_FRAMES) and enabled and self.lka_active and not CS.out.standstill
-    steer_req = lat_active and not (self.CP.carFingerprint == CAR.BYD_SEAL6 and CS.out.steeringPressed)
+    steer_req = lat_active and not CS.out.steeringPressed
 
     # Start each active interval from the measured wheel angle, matching Panda's
     # inactive-command reset and preventing a stale rate-limiter baseline.
@@ -206,8 +220,7 @@ class CarController(CarControllerBase):
 
     apply_angle = CS.out.steeringAngleDeg
     hand_on_wheel_warning = False
-    # Steer TX is normally 50Hz; while Seal6 is overriding, TX STEER_REQ=0 every frame so the
-    # EPS never sees a gap that looks like "still requesting" between even frames.
+    # Seal6: while driver override clears STEER_REQ, TX every frame so the EPS never sees a gap.
     send_steer = (self.frame % 2) == 0 or (
       self.CP.carFingerprint == CAR.BYD_SEAL6 and lat_active and CS.out.steeringPressed
     )
@@ -246,21 +259,7 @@ class CarController(CarControllerBase):
           brake_hold = CS.out.standstill and actuators.accel < 0
           can_sends.append(create_accel_command(self.packer, actuators.accel, long_active, self.accel_mult, brake_hold))
 
-    if self.CP.carFingerprint in CAR:
-      if self.CP.carFingerprint == CAR.BYD_ATTO_3:
-        spoof_active = True
-        send_spoof = (self.frame % 2) == 0
-      else:
-        cycle_position = self.frame % SPOOF_CYCLE_FRAMES
-        spoof_active = cycle_position < SPOOF_DURATION_FRAMES
-        if self.CP.carFingerprint == CAR.BYD_SEAL6 and not steer_req:
-          spoof_active = False
-        send_spoof = (self.frame % 5) == 0
-
-      if send_spoof:
-        can_sends.append(
-          create_steering_torque_spoof_camera(self.packer, lat_active, CS.out.steeringTorque, spoof_active)
-        )
+    self._append_camera_torque_spoof(can_sends, lat_active, steer_req, CS.out.steeringTorque)
 
     if pcm_cancel_cmd:
       # OP-long uses ACC_CMD for cancel; ACC_ON_BTN on PCM is blocked when cruise is disengaged.

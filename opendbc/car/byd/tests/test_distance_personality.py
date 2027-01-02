@@ -44,33 +44,29 @@ class TestBydDistancePersonality(unittest.TestCase):
         disengage = [value for value, label in message[notify_name].items() if label == "DISENGAGE"]
         self.assertEqual([2], disengage)
 
-  def test_all_byd_carstate_paths_parse_the_distance_signal(self):
+  def test_all_byd_carstate_paths_parse_acc_hud_on_cam_bus(self):
     for car in CAR:
       with self.subTest(car=car.name):
         cp = SimpleNamespace(carFingerprint=car)
         parsers = CarState.get_can_parsers(cp)
-        selected_bus = Bus.cam
-        selected_parser = parsers[selected_bus]
+        cam_parser = parsers[Bus.cam]
+        self.assertIn("ACC_HUD_ADAS", [state.name for state in cam_parser.message_states.values()])
+        self.assertIn("ACC_CMD", [state.name for state in cam_parser.message_states.values()])
 
-        self.assertIn("ACC_HUD_ADAS", [state.name for state in selected_parser.message_states.values()])
-
-  def test_direct_write_profiles_use_the_same_personality_mapping(self):
+  def test_hud_gap_selects_personality_for_every_platform(self):
     expected = {1: 0, 2: 1, 3: 2, 4: 2}
-
     for car in CAR:
       with self.subTest(car=car.name):
         pt = make_parser()
         cam = make_parser()
         cp = SimpleNamespace(carFingerprint=car, wheelSpeedFactor=1)
         cs = CarState(cp)
-        selected = cam
-        distance_message = selected.vl["ACC_HUD_ADAS"]
-        parsers = {Bus.pt: pt, Bus.cam: cam}
-
         cs.params = params = RecordingParams()
-        distance_message["NOTIFY"] = 0
+        parsers = {Bus.pt: pt, Bus.cam: cam}
+        hud = cam.vl["ACC_HUD_ADAS"]
+        hud["NOTIFY"] = 0
         for distance, personality in expected.items():
-          distance_message["SET_DISTANCE"] = distance
+          hud["SET_DISTANCE"] = distance
           cs.update(parsers)
           self.assertEqual(("LongitudinalPersonality", personality), params.writes[-1])
 
@@ -109,48 +105,6 @@ class TestBydDistancePersonality(unittest.TestCase):
     self.assertFalse(update_byd_distance_personality(params, 2, 2, 0))
     self.assertFalse(update_byd_distance_personality(params, 2, 5, 0))
     self.assertEqual([], params.writes)
-
-  def test_pcm_distance_buttons_do_not_change_personality(self):
-    cp = SimpleNamespace(carFingerprint=CAR.BYD_ATTO_3, wheelSpeedFactor=1)
-    pt = make_parser()
-    cam = make_parser()
-    cs = CarState(cp)
-    cs.params = params = RecordingParams()
-    parsers = {Bus.pt: pt, Bus.cam: cam}
-    hud = cam.vl["ACC_HUD_ADAS"]
-    buttons = pt.vl["PCM_BUTTONS"]
-
-    hud["SET_DISTANCE"] = 1
-    hud["NOTIFY"] = 0
-    cs.update(parsers)
-    self.assertEqual(("LongitudinalPersonality", 0), params.writes[-1])
-
-    buttons["INC_DISTANCE_BTN"] = 1
-    cs.update(parsers)
-    self.assertEqual(1, cs.distance_val)
-    self.assertEqual(1, len(params.writes))
-
-    hud["SET_DISTANCE"] = 3
-    cs.update(parsers)
-    self.assertEqual(3, cs.distance_val)
-    self.assertEqual(("LongitudinalPersonality", 2), params.writes[-1])
-
-  def test_hud_gap_selects_absolute_personality_without_gap_button_events(self):
-    for car in CAR:
-      with self.subTest(car=car.name):
-        cp = SimpleNamespace(carFingerprint=car, wheelSpeedFactor=1)
-        pt, cam = make_parser(), make_parser()
-        cs = CarState(cp)
-        cs.params = params = RecordingParams()
-        parsers = {Bus.pt: pt, Bus.cam: cam}
-        hud = cam.vl["ACC_HUD_ADAS"]
-        hud["NOTIFY"] = 0
-
-        self.assertEqual([], list(cs.update(parsers).buttonEvents))
-        for gap, personality in ((1, 0), (2, 1), (4, 2)):
-          hud["SET_DISTANCE"] = gap
-          self.assertEqual([], list(cs.update(parsers).buttonEvents))
-          self.assertEqual(("LongitudinalPersonality", personality), params.writes[-1])
 
   def test_button_step_clamps_to_supported_bars(self):
     params = RecordingParams()

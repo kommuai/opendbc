@@ -19,10 +19,8 @@ class BydControlProfile:
   safety_param: BydSafetyParam
   steer_control: structs.CarParams.SteerControlType = structs.CarParams.SteerControlType.angle
   wheel_speed_factor: float | None = None
-  flags: int = 0
   pcm_cruise: bool | None = None
   radar_unavailable: bool | None = None
-  min_steer_speed: float | None = None
   dashcam_only: bool | None = None
   angle_pid_tuning: bool = True
 
@@ -78,7 +76,6 @@ def _configure_byd_params(ret: structs.CarParams, candidate: str) -> None:
   profile = BYD_CONTROL_PROFILES[candidate]
   ret.steerControlType = profile.steer_control
   ret.safetyConfigs[0].safetyParam = int(profile.safety_param)
-  ret.flags |= profile.flags
   if profile.angle_pid_tuning:
     ret.lateralTuning.pid.kiV, ret.lateralTuning.pid.kpV = [list(_ANGLE_PID[0]), list(_ANGLE_PID[1])]
   if profile.wheel_speed_factor is not None:
@@ -87,8 +84,6 @@ def _configure_byd_params(ret: structs.CarParams, candidate: str) -> None:
     ret.pcmCruise = profile.pcm_cruise
   if profile.radar_unavailable is not None:
     ret.radarUnavailable = profile.radar_unavailable
-  if profile.min_steer_speed is not None:
-    ret.minSteerSpeed = profile.min_steer_speed
   if profile.dashcam_only is not None:
     ret.dashcamOnly = profile.dashcam_only
 
@@ -114,11 +109,14 @@ class CarInterface(CarInterfaceBase):
   def update(self, can_packets):
     if not self.CP.openpilotLongitudinalControl and can_packets:
       bus = CANBUS.cam_bus if self.CP.carFingerprint in BYD_OP_LONG_PLATFORMS else CANBUS.main_bus
-      if isinstance(can_packets[0], int):
-        _ts, frames = can_packets
+      packets = can_packets[0] if (
+        len(can_packets) == 1 and isinstance(can_packets[0], (tuple, list)) and len(can_packets[0]) == 2
+        and isinstance(can_packets[0][0], int)
+      ) else can_packets
+      if isinstance(packets[0], int):
+        _ts, frames = packets
       else:
-        # card.py passes a list of (timestamp, frames) batches
-        frames = [msg for _ts, batch in can_packets for msg in batch]
+        frames = packets
       for msg in frames:
         if hasattr(msg, "address"):
           addr, dat, src = msg.address, msg.dat, msg.src

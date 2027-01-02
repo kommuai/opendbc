@@ -97,18 +97,20 @@ class TestSealion8Dmi(unittest.TestCase):
     control.actuators.accel = 1.0
 
     _, sends = controller.update(control.as_reader(), None, 0)
-    self.assertEqual([], sends)
+    self.assertTrue(sends, "Sealion 8 DM-i still TXes cam-bus torque spoof")
+    for addr, _dat, bus in sends:
+      self.assertEqual(0x1FC, addr)
+      self.assertEqual(CANBUS.cam_bus, bus)
+    steer_addrs = {0x1E2, 0x316, 0x32E}
+    self.assertFalse(any(addr in steer_addrs for addr, _, bus in sends if bus == CANBUS.main_bus))
 
   def test_sealion8_uses_captured_wheel_speed_and_status_buses(self):
     parsers = CarState.get_can_parsers(self.CP)
     self.assertIn("WHEEL_SPEED_ALT", [state.name for state in parsers[Bus.pt].message_states.values()])
     self.assertNotIn("WHEEL_SPEED", [state.name for state in parsers[Bus.pt].message_states.values()])
-    self.assertEqual(CANBUS.cam_bus, parsers[Bus.cam].bus)
-    cam_messages = [state.name for state in parsers[Bus.cam].message_states.values()]
-    self.assertIn("ACC_HUD_ADAS", cam_messages)
-    self.assertIn("ACC_CMD", cam_messages)
-    pt_messages = [state.name for state in parsers[Bus.pt].message_states.values()]
-    self.assertNotIn("ACC_HUD_ADAS", pt_messages)
+    self.assertEqual(CANBUS.main_bus, parsers[Bus.cam].bus)
+    self.assertIn("ACC_HUD_ADAS", [state.name for state in parsers[Bus.cam].message_states.values()])
+    self.assertNotIn("ACC_HUD_ADAS", [state.name for state in parsers[Bus.pt].message_states.values()])
 
 
 if __name__ == "__main__":

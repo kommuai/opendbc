@@ -13,6 +13,7 @@ from opendbc.can.parser import CANParser
 from opendbc.safety.tests.libsafety import libsafety_py
 from opendbc.car.structs import CarParams
 
+TORQUE_SPOOF_CARS = tuple(CAR)
 
 TORQUE_SPOOF_SAFETY_PARAMS = {
   CAR.BYD_ATTO_3: BydSafetyParam.ATTO_3,
@@ -28,7 +29,7 @@ TORQUE_SPOOF_SAFETY_PARAMS = {
 
 class TestBydTorqueSpoof(unittest.TestCase):
   def test_all_torque_spoof_profiles_block_stock_pt_torque_forwarding(self):
-    self.assertEqual(set(CAR), set(TORQUE_SPOOF_SAFETY_PARAMS))
+    self.assertEqual(set(TORQUE_SPOOF_CARS), set(TORQUE_SPOOF_SAFETY_PARAMS))
     safety = libsafety_py.libsafety
 
     for car, expected_param in TORQUE_SPOOF_SAFETY_PARAMS.items():
@@ -41,11 +42,10 @@ class TestBydTorqueSpoof(unittest.TestCase):
         safety.set_safety_hooks(CarParams.SafetyModel.byd, int(expected_param))
         self.assertEqual(-1, safety.safety_fwd_hook(CANBUS.main_bus, 0x1FC))
 
-    # Song Plus uses byd_legacy safety and does not enable camera torque spoof.
     safety.set_safety_hooks(CarParams.SafetyModel.bydLegacy, 0)
     self.assertEqual(2, safety.safety_fwd_hook(CANBUS.main_bus, 0x1FC))
 
-  def test_spoof_payload_holds_nonzero_torque_for_each_byd_platform(self):
+  def test_spoof_payload_holds_nonzero_torque_for_each_controlled_platform(self):
     initial_spoof_state = {
       "current_torque_offset": 0.0,
       "target_torque": 8.0,
@@ -53,7 +53,7 @@ class TestBydTorqueSpoof(unittest.TestCase):
       "max_torque": 10.0,
     }
 
-    for car in CAR:
+    for car in TORQUE_SPOOF_CARS:
       dbc = DBC[car][Bus.pt]
       with self.subTest(car=car, dbc=dbc), patch.object(bydcan, "_torque_spoof_state", initial_spoof_state.copy()):
         packer = CANPacker(dbc)

@@ -59,7 +59,7 @@ class TestBydSafety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
 
   def setUp(self):
     super().setUp()
-    self.VM = VehicleModel(get_safety_CP())
+    self.VM = VehicleModel(get_safety_CP("BYD_ATTO_3"))
 
   @staticmethod
   def _cam_steer_cmd_values(angle: float, enabled: bool) -> dict:

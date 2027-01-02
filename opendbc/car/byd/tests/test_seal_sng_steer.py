@@ -67,7 +67,7 @@ class TestSealSngSteer(unittest.TestCase):
   @classmethod
   def setUpClass(cls):
     cls.CP = CarInterface.get_params(CAR.BYD_SEAL, {}, [], False, False, False)
-    cls.VM = VehicleModel(get_safety_CP())
+    cls.VM = VehicleModel(get_safety_CP("BYD_SEAL"))
 
   def _safety(self):
     safety = libsafety_py.libsafety
