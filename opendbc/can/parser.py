@@ -246,11 +246,10 @@ class CANParser:
             vl_all_addr[sig.name] = state.all_vals[i]
             ts_addr[sig.name] = state.timestamps[-1]
 
-      if updated_addrs:
-        self.last_nonempty_nanos = t
-      # Sparse replay logs include many zero-length batches; ignore them entirely.
       if not bus_empty:
-        self._last_update_nanos = t
+        self.last_nonempty_nanos = t
+
+      self._last_update_nanos = t
 
     return updated_addrs
 

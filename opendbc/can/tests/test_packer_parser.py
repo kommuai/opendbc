@@ -249,8 +249,7 @@ class TestCanParserPacker(unittest.TestCase):
       t = i*((1 / freq) * 1e9)
 
       if blank:
-        # Time advances only when bus 0 has frames; use an unmonitored addr so tracked msgs idle out.
-        msgs = [packer.make_can_msg("POWERTRAIN_DATA", 0, {}), ]
+        msgs = []
       else:
         msgs = [packer.make_can_msg("VSA_STATUS", 0, {}), ]
 
@@ -261,7 +260,7 @@ class TestCanParserPacker(unittest.TestCase):
       send_msg()
       assert not parser.bus_timeout, str(_)
 
-    # timeout after 10 ticks without bus 0 frames
+    # timeout after 10 blank msgs
     for n in range(200):
       send_msg(blank=True)
       assert (n >= 10) == parser.bus_timeout

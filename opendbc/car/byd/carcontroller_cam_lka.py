@@ -22,6 +22,7 @@ def get_safety_CP():
   from opendbc.car.byd.interface import CarInterface
   return CarInterface.get_non_essential_params("BYD_ATTO_3")
 from opendbc.car.vehicle_model import VehicleModel
+from opendbc.car.byd.sng_radar import make_sng_lead_ready_fn
 from opendbc.car.sng_helper import SngHelper
 from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.lateral import apply_std_steer_angle_limits, apply_steer_angle_limits_vm, lowpass_steer_cmd
@@ -68,10 +69,14 @@ class CarController(CarControllerBase):
     self.resume_sequence_next_frame = 0
     self.sng_saw_wait = False
     self.sng_tx_count = 0
-    self.sng = (
-      SngHelper(SNG_INITIAL_PRESS_DELAY_S)
-      if CP.carFingerprint not in BYD_OP_LONG_PLATFORMS and CP.carFingerprint != CAR.BYD_SEALION8_DMI else None
-    )
+    if CP.carFingerprint not in BYD_OP_LONG_PLATFORMS and CP.carFingerprint != CAR.BYD_SEALION8_DMI:
+      self.sng = SngHelper(SNG_INITIAL_PRESS_DELAY_S)
+      try:
+        self.sng._lead_ready_fn = make_sng_lead_ready_fn(self.sng)
+      except ImportError:
+        pass  # openpilot.cereal only on device; opendbc test_models runs without it
+    else:
+      self.sng = None
 
   def _start_sng_resume_sequence(self, CS):
     if not (idle := CS.sng_pcm_idle) or len(idle) < 8 or not (msgs := create_resume_sequence(self.packer, idle, self.button_send_bus)):

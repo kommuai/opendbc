@@ -1,4 +1,4 @@
-from time import monotonic
+from collections.abc import Callable
 from opendbc.car import DT_CTRL
 
 SNG_DREL_MIN_M = 2
@@ -8,7 +8,7 @@ SNG_LEAD_TOLERANCE_S = 0.2
 
 
 class SngHelper:
-  def __init__(self, initial_delay_s):
+  def __init__(self, initial_delay_s, lead_ready_fn: Callable[[], bool] | None = None):
     self.initial_delay = round((initial_delay_s + SNG_DELAY_MARGIN_S) / DT_CTRL)
     self.ready_enter_delay = round(SNG_DELAY_MARGIN_S / DT_CTRL)
     self.repeat_interval = round((1 + SNG_DELAY_MARGIN_S) / DT_CTRL)
@@ -16,26 +16,12 @@ class SngHelper:
     self.entered = False
     self.lead_latched = False
     self.lead_gap_at = None
-    self.radar_sm = None
+    self._lead_ready_fn = lead_ready_fn
 
   def lead_ready(self):
-    try:
-      from openpilot.cereal import messaging
-    except ImportError:
+    if self._lead_ready_fn is None:
       return False
-
-    if self.radar_sm is None:
-      self.radar_sm = messaging.SubMaster(["radarState"])
-    self.radar_sm.update(0)
-    if (lead := self.radar_sm["radarState"].leadOne).present:
-      self.lead_gap_at = None
-    elif self.lead_latched:
-      now = monotonic()
-      if self.lead_gap_at is None:
-        self.lead_gap_at = now
-      elif now - self.lead_gap_at >= SNG_LEAD_TOLERANCE_S:
-        self.lead_latched = False
-    return self.lead_latched and lead.present and lead.vLead > SNG_VLEAD_RESUME_THRESHOLD and lead.dRel > SNG_DREL_MIN_M
+    return self._lead_ready_fn()
 
   def pressed(self, frame):
     self.next = frame + self.repeat_interval
