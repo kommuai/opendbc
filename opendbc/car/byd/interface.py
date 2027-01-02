@@ -7,7 +7,6 @@ from opendbc.car.byd.carstate import CarState
 from opendbc.car.byd.radar_interface import RadarInterface
 from opendbc.car.byd.values import (
   CAR, BydSafetyParam, CANBUS, BYD_OP_LONG_PLATFORMS,
-  BYD_ATTO_STYLE_PLATFORMS,
 )
 
 _ANGLE_PID = ([0.52, 0.43, 0.32], [1.5, 1.4, 1.1])
@@ -114,7 +113,7 @@ class CarInterface(CarInterfaceBase):
 
   def update(self, can_packets):
     if not self.CP.openpilotLongitudinalControl and can_packets:
-      bus = CANBUS.cam_bus if self.CP.carFingerprint in BYD_ATTO_STYLE_PLATFORMS else CANBUS.main_bus
+      bus = CANBUS.cam_bus if self.CP.carFingerprint in BYD_OP_LONG_PLATFORMS else CANBUS.main_bus
       if isinstance(can_packets[0], int):
         _ts, frames = can_packets
       else:

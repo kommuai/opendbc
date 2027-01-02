@@ -7,7 +7,6 @@ from opendbc.can import CANDefine
 from opendbc.car import Bus
 from opendbc.car.byd.carstate import CarState
 from opendbc.car.byd.values import (
-  BYD_CAM_BUS_ACC_PLATFORMS,
   BYD_DISTANCE_TO_PERSONALITY,
   CAR,
   DBC,
@@ -50,7 +49,7 @@ class TestBydDistancePersonality(unittest.TestCase):
       with self.subTest(car=car.name):
         cp = SimpleNamespace(carFingerprint=car)
         parsers = CarState.get_can_parsers(cp)
-        selected_bus = Bus.cam if car in BYD_CAM_BUS_ACC_PLATFORMS else Bus.pt
+        selected_bus = Bus.cam
         selected_parser = parsers[selected_bus]
 
         self.assertIn("ACC_HUD_ADAS", [state.name for state in selected_parser.message_states.values()])
@@ -59,14 +58,12 @@ class TestBydDistancePersonality(unittest.TestCase):
     expected = {1: 0, 2: 1, 3: 2, 4: 2}
 
     for car in CAR:
-      if car == CAR.BYD_SEAL6:
-        continue
       with self.subTest(car=car.name):
         pt = make_parser()
         cam = make_parser()
         cp = SimpleNamespace(carFingerprint=car, wheelSpeedFactor=1)
         cs = CarState(cp)
-        selected = cam if car in BYD_CAM_BUS_ACC_PLATFORMS else pt
+        selected = cam
         distance_message = selected.vl["ACC_HUD_ADAS"]
         parsers = {Bus.pt: pt, Bus.cam: cam}
 
@@ -113,7 +110,7 @@ class TestBydDistancePersonality(unittest.TestCase):
     self.assertFalse(update_byd_distance_personality(params, 2, 5, 0))
     self.assertEqual([], params.writes)
 
-  def test_cam_button_edges_survive_hud_clear_and_stale_feedback(self):
+  def test_pcm_distance_buttons_do_not_change_personality(self):
     cp = SimpleNamespace(carFingerprint=CAR.BYD_ATTO_3, wheelSpeedFactor=1)
     pt = make_parser()
     cam = make_parser()
@@ -128,55 +125,32 @@ class TestBydDistancePersonality(unittest.TestCase):
     cs.update(parsers)
     self.assertEqual(("LongitudinalPersonality", 0), params.writes[-1])
 
-    hud["SET_DISTANCE"] = 0
-    hud["NOTIFY"] = 2
+    buttons["INC_DISTANCE_BTN"] = 1
     cs.update(parsers)
     self.assertEqual(1, cs.distance_val)
     self.assertEqual(1, len(params.writes))
 
-    buttons["INC_DISTANCE_BTN"] = 1
-    cs.update(parsers)
-    self.assertEqual(2, cs.distance_val)
-    self.assertEqual(("LongitudinalPersonality", 1), params.writes[-1])
-    cs.update(parsers)
-    self.assertEqual(2, len(params.writes), "a held button must count only once")
-
-    buttons["INC_DISTANCE_BTN"] = 0
-    hud["SET_DISTANCE"] = 1
-    hud["NOTIFY"] = 0
-    cs.update(parsers)
-    buttons["INC_DISTANCE_BTN"] = 1
+    hud["SET_DISTANCE"] = 3
     cs.update(parsers)
     self.assertEqual(3, cs.distance_val)
     self.assertEqual(("LongitudinalPersonality", 2), params.writes[-1])
 
-    buttons["INC_DISTANCE_BTN"] = 0
-    buttons["DEC_DISTANCE_BTN"] = 1
-    cs.update(parsers)
-    self.assertEqual(2, cs.distance_val)
-    self.assertEqual(("LongitudinalPersonality", 1), params.writes[-1])
+  def test_hud_gap_selects_absolute_personality_without_gap_button_events(self):
+    for car in CAR:
+      with self.subTest(car=car.name):
+        cp = SimpleNamespace(carFingerprint=car, wheelSpeedFactor=1)
+        pt, cam = make_parser(), make_parser()
+        cs = CarState(cp)
+        cs.params = params = RecordingParams()
+        parsers = {Bus.pt: pt, Bus.cam: cam}
+        hud = cam.vl["ACC_HUD_ADAS"]
+        hud["NOTIFY"] = 0
 
-  def test_seal6_hud_gap_selects_an_absolute_personality(self):
-    cp = SimpleNamespace(carFingerprint=CAR.BYD_SEAL6, wheelSpeedFactor=1)
-    pt, cam = make_parser(), make_parser()
-    cs = CarState(cp)
-    cs.params = params = RecordingParams()
-    parsers = {Bus.pt: pt, Bus.cam: cam}
-    hud = cam.vl["ACC_HUD_ADAS"]
-
-    self.assertEqual([], list(cs.update(parsers).buttonEvents))
-    for gap, personality in ((1, 0), (2, 1), (3, 2), (4, 2), (1, 0)):
-      hud["SET_DISTANCE"] = gap
-      self.assertEqual([], list(cs.update(parsers).buttonEvents))
-      self.assertEqual(("LongitudinalPersonality", personality), params.writes[-1])
-
-    hud["SET_DISTANCE"], hud["NOTIFY"] = 0, 2
-    cs.update(parsers)
-    hud["SET_DISTANCE"], hud["NOTIFY"] = 2, 2
-    cs.update(parsers)
-    hud["SET_DISTANCE"], hud["NOTIFY"] = 1, 0
-    cs.update(parsers)
-    self.assertEqual(5, len(params.writes))
+        self.assertEqual([], list(cs.update(parsers).buttonEvents))
+        for gap, personality in ((1, 0), (2, 1), (4, 2)):
+          hud["SET_DISTANCE"] = gap
+          self.assertEqual([], list(cs.update(parsers).buttonEvents))
+          self.assertEqual(("LongitudinalPersonality", personality), params.writes[-1])
 
   def test_button_step_clamps_to_supported_bars(self):
     params = RecordingParams()

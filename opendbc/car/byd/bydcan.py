@@ -1,17 +1,10 @@
-def byd_checksum(address: int, sig, d: bytearray) -> int:
-  return (~sum(d[:7])) & 0xFF
-
-
 import random
 from typing import NamedTuple
 
 from opendbc.car import rate_limit
 
-SPOOF_TARGET_MIN = 5.0
-SPOOF_TARGET_VARIATION_MIN = 4.0
-SPOOF_TARGET_NEGATIVE_PROB = 0.3
-SPOOF_VARIATION_PROB = 0.2
-
+def byd_checksum(address: int, sig, d: bytearray) -> int:
+  return (~sum(d[:7])) & 0xFF
 
 def pcm_buttons_checksum(address: int, sig, d: bytearray) -> int:
   """BYD nibble-sum checksum. byte_key 0xAF; checksum in last byte."""
@@ -170,6 +163,10 @@ _torque_spoof_state = {
   "max_torque": 10.0,
 }
 
+SPOOF_TARGET_MIN = 5.0
+SPOOF_TARGET_VARIATION_MIN = 4.0
+SPOOF_TARGET_NEGATIVE_PROB = 0.3
+SPOOF_VARIATION_PROB = 0.2
 
 def create_steering_torque_spoof_camera(packer, lat_active, main_torque, spoof):
   if spoof:

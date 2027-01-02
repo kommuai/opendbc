@@ -7,7 +7,7 @@ from opendbc.car import Bus
 from opendbc.car.byd import bydcan
 from opendbc.car.byd.carcontroller import CarController
 from opendbc.car.byd.interface import BYD_CONTROL_PROFILES, CarInterface
-from opendbc.car.byd.values import CAR, CANBUS, DBC, BYD_CAM_BUS_ACC_PLATFORMS, BydSafetyParam
+from opendbc.car.byd.values import CAR, CANBUS, DBC, BydSafetyParam
 from opendbc.can.packer import CANPacker
 from opendbc.can.parser import CANParser
 from opendbc.safety.tests.libsafety import libsafety_py
@@ -22,12 +22,13 @@ TORQUE_SPOOF_SAFETY_PARAMS = {
   CAR.BYD_SEAL6: BydSafetyParam.OP_LONG,
   CAR.BYD_SHARK: BydSafetyParam.STOCK_ACC,
   CAR.BYD_ATTO3_ULTRA: BydSafetyParam.STOCK_ACC,
+  CAR.BYD_SEALION8_DMI: BydSafetyParam.SEALION8_DMI,
 }
 
 
 class TestBydTorqueSpoof(unittest.TestCase):
   def test_all_torque_spoof_profiles_block_stock_pt_torque_forwarding(self):
-    self.assertEqual(set(BYD_CAM_BUS_ACC_PLATFORMS), set(TORQUE_SPOOF_SAFETY_PARAMS))
+    self.assertEqual(set(CAR), set(TORQUE_SPOOF_SAFETY_PARAMS))
     safety = libsafety_py.libsafety
 
     for car, expected_param in TORQUE_SPOOF_SAFETY_PARAMS.items():
@@ -44,7 +45,7 @@ class TestBydTorqueSpoof(unittest.TestCase):
     safety.set_safety_hooks(CarParams.SafetyModel.bydLegacy, 0)
     self.assertEqual(2, safety.safety_fwd_hook(CANBUS.main_bus, 0x1FC))
 
-  def test_spoof_payload_holds_nonzero_torque_for_each_bus_acc_platform(self):
+  def test_spoof_payload_holds_nonzero_torque_for_each_byd_platform(self):
     initial_spoof_state = {
       "current_torque_offset": 0.0,
       "target_torque": 8.0,
@@ -52,7 +53,7 @@ class TestBydTorqueSpoof(unittest.TestCase):
       "max_torque": 10.0,
     }
 
-    for car in BYD_CAM_BUS_ACC_PLATFORMS:
+    for car in CAR:
       dbc = DBC[car][Bus.pt]
       with self.subTest(car=car, dbc=dbc), patch.object(bydcan, "_torque_spoof_state", initial_spoof_state.copy()):
         packer = CANPacker(dbc)

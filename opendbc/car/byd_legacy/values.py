@@ -3,7 +3,7 @@ from enum import IntEnum, IntFlag
 from typing import Protocol
 
 from opendbc.car import Bus, CarSpecs, PlatformConfig, Platforms
-from opendbc.car.docs_definitions import CarDocs, SupportType
+from opendbc.car.byd.values import BydCarDocs
 from opendbc.car.fw_query_definitions import FwQueryConfig
 
 
@@ -50,7 +50,7 @@ class LKASConfig(IntEnum):
 
 class CAR(Platforms):
   BYD_SONG_PLUS_DMI_21 = BydLegacyPlatformConfig(
-    [CarDocs("BYD Song Plus DMI 2021", "All", support_type=SupportType.REVIEW)],
+    [BydCarDocs("BYD Song Plus DMI 2021")],
     CarSpecs(wheelbase=2.765, steerRatio=15.0),
     {Bus.pt: "byd_han_dmev_2020"}, flags=BydLegacyFlags.MPC_LKA | BydLegacyFlags.ACC_ON_ESC,
   )

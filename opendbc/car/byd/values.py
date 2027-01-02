@@ -4,7 +4,7 @@ from typing import Protocol
 
 from opendbc.car import ACCELERATION_DUE_TO_GRAVITY, Bus, CarSpecs, PlatformConfig, Platforms
 from opendbc.car.lateral import AngleSteeringLimitsVM, ISO_LATERAL_ACCEL
-from opendbc.car.docs_definitions import CarDocs, CarHarness, CarParts, SupportType
+from opendbc.car.docs_definitions import CarDocs, CarHarness, CarParts
 from opendbc.car.fw_query_definitions import FwQueryConfig
 
 
@@ -75,33 +75,33 @@ class CAR(Platforms):
   )
 
   BYD_M6 = BydPlatformConfig(
-    [CarDocs("BYD M6 2024-26", "All", support_type=SupportType.REVIEW)],
+    [BydCarDocs("BYD M6 2024-26")],
     CarSpecs(wheelbase=2.80, steerRatio=16.0),
     {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd_generated"},
   )
   BYD_SEAL = BydPlatformConfig(
-    [CarDocs("BYD Seal 2024-26", "All", support_type=SupportType.REVIEW)],
+    [BydCarDocs("BYD Seal 2024-26")],
     CarSpecs(wheelbase=2.92, steerRatio=16.0),
     {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd_generated"},
   )
   BYD_SEALION7 = BydPlatformConfig(
-    [CarDocs("BYD Sealion 7 2024-26", "All", support_type=SupportType.REVIEW)],
+    [BydCarDocs("BYD Sealion 7 2024-26")],
     CarSpecs(wheelbase=2.93, steerRatio=16.0),
     {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd_generated"},
   )
   BYD_SEAL6 = BydPlatformConfig(
-    [CarDocs("BYD Seal 6 2025-26", "All", support_type=SupportType.REVIEW)],
+    [BydCarDocs("BYD Seal 6 2025-26")],
     CarSpecs(wheelbase=2.79, steerRatio=16.0),
     {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_seal6_fd_generated"},
   )
   BYD_SHARK = BydPlatformConfig(
-    [CarDocs("BYD Shark 2024-26", "All", support_type=SupportType.REVIEW)],
+    [BydCarDocs("BYD Shark 2024-26")],
     CarSpecs(wheelbase=3.26, steerRatio=16.0),
     {Bus.pt: "byd_general_pt", Bus.radar: "byd_radar_fd_generated"},
   )
-  # Camera-branch Sealion 8 DM-i is diagnostic-only until control is validated.
+  # Sealion 8 DM-i is diagnostic-only until control is validated.
   BYD_SEALION8_DMI = BydPlatformConfig(
-    [CarDocs("BYD Sealion 8 DM-i 2025-26", "DM-i FWD", support_type=SupportType.REVIEW)],
+    [BydCarDocs("BYD Sealion 8 DM-i 2025-26", package="DM-i FWD")],
     CarSpecs(wheelbase=2.95, steerRatio=16.0),
     {Bus.pt: "byd_general_pt"},
   )
@@ -115,12 +115,10 @@ FW_QUERY_CONFIG = FwQueryConfig(
 
 DBC = CAR.create_dbc_map()
 HUD_MULTIPLIER = 1.12
-# Platforms with openpilot longitudinal control.
+
 BYD_OP_LONG_PLATFORMS = (CAR.BYD_ATTO_3, CAR.BYD_M6, CAR.BYD_SEAL6)
-BYD_ATTO_STYLE_PLATFORMS = BYD_OP_LONG_PLATFORMS
-# Sealion 8 keeps ACC on the PT bus; the other ADAS ports read it on bus 2.
-BYD_CAM_BUS_ACC_PLATFORMS = BYD_OP_LONG_PLATFORMS + (CAR.BYD_SEAL, CAR.BYD_SEALION7, CAR.BYD_SHARK, CAR.BYD_ATTO3_ULTRA)
-BYD_SEAL6_STYLE_ACC_AVAILABLE_PLATFORMS = (CAR.BYD_SEAL6, CAR.BYD_ATTO3_ULTRA)
+# Also OR ACC_HUD_ADAS ACC_ON2 into cruiseState.available.
+BYD_ACC_ON2_PLATFORMS = (CAR.BYD_SEAL6, CAR.BYD_ATTO3_ULTRA)
 
 
 BYD_DISTANCE_TO_PERSONALITY = {

@@ -39,22 +39,22 @@ class TestSealion8Dmi(unittest.TestCase):
     pt.vl["ACCEL_SENSOR"]["LATERAL"] = -0.1
     pt.vl["ACC_AEB"]["PAYLOAD"] = 123456
     pt.vl["ACCEL_SENSOR"]["LONGITUDE"] = 0.25
-    pt.vl["ACC_HUD_ADAS"]["ERROR"] = 3
-    pt.vl["ACC_HUD_ADAS"]["SET_SPEED"] = 59
-    pt.vl["ACC_HUD_ADAS"]["AEB"] = 1
-    pt.vl["ACC_HUD_ADAS"]["FCW"] = 1
-    pt.vl["ACC_HUD_ADAS"]["SET_DISTANCE"] = 2
-    pt.vl["ACC_HUD_ADAS"]["HAS_LEAD"] = 1
-    pt.vl["ACC_HUD_ADAS"]["LEAD_DISTANCE"] = 4
-    pt.vl["ACC_HUD_ADAS"]["TOO_CLOSE"] = 1
-    pt.vl["ACC_HUD_ADAS"]["CRUISE_STATE"] = 8
-    pt.vl["ACC_HUD_ADAS"]["ACC_ON1"] = 1
-    pt.vl["ACC_HUD_ADAS"]["ACC_ON2"] = 1
-    pt.vl["ACC_HUD_ADAS"]["ACC_CONTROLLABLE_AND_ON"] = 1
-    pt.vl["ACC_HUD_ADAS"]["OVERRIDE"] = 1
-    pt.vl["ACC_CMD"]["ACCEL_CMD"] = -3.0
-    pt.vl["ACC_CMD"]["ACC_CONTROLLABLE_AND_ON"] = 1
-    pt.vl["ACC_CMD"]["ACC_REQ_NOT_STANDSTILL"] = 1
+    cam.vl["ACC_HUD_ADAS"]["ERROR"] = 3
+    cam.vl["ACC_HUD_ADAS"]["SET_SPEED"] = 59
+    cam.vl["ACC_HUD_ADAS"]["AEB"] = 1
+    cam.vl["ACC_HUD_ADAS"]["FCW"] = 1
+    cam.vl["ACC_HUD_ADAS"]["SET_DISTANCE"] = 2
+    cam.vl["ACC_HUD_ADAS"]["HAS_LEAD"] = 1
+    cam.vl["ACC_HUD_ADAS"]["LEAD_DISTANCE"] = 4
+    cam.vl["ACC_HUD_ADAS"]["TOO_CLOSE"] = 1
+    cam.vl["ACC_HUD_ADAS"]["CRUISE_STATE"] = 8
+    cam.vl["ACC_HUD_ADAS"]["ACC_ON1"] = 1
+    cam.vl["ACC_HUD_ADAS"]["ACC_ON2"] = 1
+    cam.vl["ACC_HUD_ADAS"]["ACC_CONTROLLABLE_AND_ON"] = 1
+    cam.vl["ACC_HUD_ADAS"]["OVERRIDE"] = 1
+    cam.vl["ACC_CMD"]["ACCEL_CMD"] = -3.0
+    cam.vl["ACC_CMD"]["ACC_CONTROLLABLE_AND_ON"] = 1
+    cam.vl["ACC_CMD"]["ACC_REQ_NOT_STANDSTILL"] = 1
     cam.vl["LKAS_HUD_ADAS"]["LKAS_ENABLED"] = 1
     cam.vl["LKAS_HUD_ADAS"]["STEER_ACTIVE_ACTIVE_LOW"] = 1
     cam.vl["LKAS_HUD_ADAS"]["HAND_ON_WHEEL_WARNING"] = 1
@@ -103,7 +103,12 @@ class TestSealion8Dmi(unittest.TestCase):
     parsers = CarState.get_can_parsers(self.CP)
     self.assertIn("WHEEL_SPEED_ALT", [state.name for state in parsers[Bus.pt].message_states.values()])
     self.assertNotIn("WHEEL_SPEED", [state.name for state in parsers[Bus.pt].message_states.values()])
-    self.assertEqual(CANBUS.main_bus, parsers[Bus.cam].bus)
+    self.assertEqual(CANBUS.cam_bus, parsers[Bus.cam].bus)
+    cam_messages = [state.name for state in parsers[Bus.cam].message_states.values()]
+    self.assertIn("ACC_HUD_ADAS", cam_messages)
+    self.assertIn("ACC_CMD", cam_messages)
+    pt_messages = [state.name for state in parsers[Bus.pt].message_states.values()]
+    self.assertNotIn("ACC_HUD_ADAS", pt_messages)
 
 
 if __name__ == "__main__":

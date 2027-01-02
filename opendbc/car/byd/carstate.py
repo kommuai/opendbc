@@ -9,13 +9,11 @@ from opendbc.car.byd.driver_steer_latch import DriverSteerTorqueLatch
 from openpilot.common.params import Params
 from opendbc.car.byd.values import (
   BydParamsWriter,
-  BYD_PERSONALITY_DISTANCE_VALUES, step_byd_distance_personality, update_byd_distance_personality,
-  DBC, CANBUS, HUD_MULTIPLIER, CAR, BYD_OP_LONG_PLATFORMS, BYD_CAM_BUS_ACC_PLATFORMS,
-  BYD_SEAL6_STYLE_ACC_AVAILABLE_PLATFORMS,
+  BYD_PERSONALITY_DISTANCE_VALUES, update_byd_distance_personality,
+  DBC, CANBUS, HUD_MULTIPLIER, CAR, BYD_OP_LONG_PLATFORMS,
+  BYD_ACC_ON2_PLATFORMS,
 )
 
-
-SEALION8_MAX_WHEEL_SPEED_KPH = 300.0
 
 class CarState(CarStateBase):
   def __init__(self, CP):
@@ -31,9 +29,6 @@ class CarState(CarStateBase):
     self.lkas_rdy_btn = False
     self.op_long = True
     self.distance_val = 0
-    self.distance_button_authoritative = False
-    self.prev_inc_distance_btn = False
-    self.prev_dec_distance_btn = False
     self.params: BydParamsWriter = Params()
     self.cruise_standstill = False
     self.standstill_wait = False
@@ -42,9 +37,7 @@ class CarState(CarStateBase):
 
   def _select_long_parser(self, cp, cp_cam):
     self.op_long = self.CP.carFingerprint in BYD_OP_LONG_PLATFORMS
-    if self.CP.carFingerprint in BYD_CAM_BUS_ACC_PLATFORMS:
-      return cp_cam
-    return cp
+    return cp_cam
 
   def update(self, can_parsers):
     cp = can_parsers[Bus.pt]
@@ -78,13 +71,6 @@ class CarState(CarStateBase):
       cp.vl[wheel_speed_msg]["WHEELSPEED_BL"],
       cp.vl[wheel_speed_msg]["WHEELSPEED_BR"],
     ]
-    if self.is_sealion8_dmi:
-      valid_wheel_speeds = [
-        speed for speed in wheel_speeds
-        if math.isfinite(speed) and 0.0 <= speed <= SEALION8_MAX_WHEEL_SPEED_KPH
-      ]
-      wheel_speed = sum(valid_wheel_speeds) / len(valid_wheel_speeds) if valid_wheel_speeds else 0.0
-      wheel_speeds = [wheel_speed] * 4
     self.parse_wheel_speeds(ret, *wheel_speeds)
     ret.vEgoCluster = ret.vEgo * HUD_MULTIPLIER
     # Panda uses the wheel speed before wheelSpeedFactor is applied.
@@ -142,7 +128,7 @@ class CarState(CarStateBase):
     hud_acc_on1 = bool(parser_alt.vl["ACC_HUD_ADAS"]["ACC_ON1"])
     hud_acc_ctrl = bool(parser_alt.vl["ACC_HUD_ADAS"]["ACC_CONTROLLABLE_AND_ON"])
     ret.cruiseState.available = hud_acc_on1 or hud_acc_ctrl
-    if self.CP.carFingerprint in BYD_SEAL6_STYLE_ACC_AVAILABLE_PLATFORMS:
+    if self.CP.carFingerprint in BYD_ACC_ON2_PLATFORMS:
       ret.cruiseState.available |= bool(parser_alt.vl["ACC_HUD_ADAS"]["ACC_ON2"])
     if self.CP.carFingerprint == CAR.BYD_ATTO3_ULTRA:
       cruise_state = int(parser_alt.vl["ACC_HUD_ADAS"]["CRUISE_STATE"])
@@ -150,28 +136,10 @@ class CarState(CarStateBase):
 
     hud_distance_val = int(parser_alt.vl["ACC_HUD_ADAS"]["SET_DISTANCE"])
     notify = int(parser_alt.vl["ACC_HUD_ADAS"]["NOTIFY"])
-    if self.CP.carFingerprint == CAR.BYD_SEAL6:
-      # Use the HUD gap as the selected personality. A gapAdjustCruise
-      # event would make selfdrived cycle the current personality instead.
-      if hud_distance_val in BYD_PERSONALITY_DISTANCE_VALUES and notify != 2:
-        update_byd_distance_personality(self.params, self.distance_val, hud_distance_val, notify)
-        self.distance_val = hud_distance_val
-    else:
-      if not self.distance_button_authoritative and hud_distance_val in BYD_PERSONALITY_DISTANCE_VALUES and notify != 2:
-        prev_distance_val = self.distance_val
-        self.distance_val = hud_distance_val
-        update_byd_distance_personality(self.params, prev_distance_val, self.distance_val, notify)
-
-      inc_distance_btn = bool(pcm.get("INC_DISTANCE_BTN", 0))
-      dec_distance_btn = bool(pcm.get("DEC_DISTANCE_BTN", 0))
-      inc_distance_edge = inc_distance_btn and not self.prev_inc_distance_btn
-      dec_distance_edge = dec_distance_btn and not self.prev_dec_distance_btn
-      self.prev_inc_distance_btn = inc_distance_btn
-      self.prev_dec_distance_btn = dec_distance_btn
-      if inc_distance_edge != dec_distance_edge:
-        self.distance_button_authoritative = True
-        direction = 1 if inc_distance_edge else -1
-        self.distance_val, _ = step_byd_distance_personality(self.params, self.distance_val, direction)
+    # HUD follow-distance bars are the absolute LongitudinalPersonality source.
+    if hud_distance_val in BYD_PERSONALITY_DISTANCE_VALUES and notify != 2:
+      update_byd_distance_personality(self.params, self.distance_val, hud_distance_val, notify)
+      self.distance_val = hud_distance_val
 
     if (cp.vl["PCM_BUTTONS"]["SET_BTN"] != 0 or cp.vl["PCM_BUTTONS"]["RES_BTN"] != 0) and not ret.brakePressed:
       self.is_cruise_latch = True
@@ -255,8 +223,6 @@ class CarState(CarStateBase):
       signals.append(("BSM", 20))
 
     if CP.carFingerprint == CAR.BYD_SEALION8_DMI:
-      signals.append(("ACC_CMD", 50))
-      signals.append(("ACC_HUD_ADAS", 50))
       signals.append(("ECM", math.nan))
       signals.append(("ACCEL_SENSOR", math.nan))
       signals.append(("ACC_AEB", math.nan))
@@ -275,11 +241,6 @@ class CarState(CarStateBase):
       ("STEERING_MODULE_ADAS", 50),
     ]
 
-    if CP.carFingerprint in BYD_CAM_BUS_ACC_PLATFORMS:
-      signals.append(("ACC_CMD", 50))
-      signals.append(("ACC_HUD_ADAS", 50))
-
-    # This Sealion 8 capture has full-rate copies on the PT bus and sparse stale
-    # duplicates on bus 2. Keep reading these HUD/steering health fields from bus 0.
-    bus = CANBUS.main_bus if CP.carFingerprint == CAR.BYD_SEALION8_DMI else CANBUS.cam_bus
-    return CANParser(DBC[CP.carFingerprint][Bus.pt], signals, bus)
+    signals.append(("ACC_CMD", 50))
+    signals.append(("ACC_HUD_ADAS", 50))
+    return CANParser(DBC[CP.carFingerprint][Bus.pt], signals, CANBUS.cam_bus)

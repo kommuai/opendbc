@@ -12,7 +12,7 @@ from opendbc.car.byd.bydcan import (
   send_buttons,
 )
 from opendbc.car.byd.values import (
-  DBC, CAR, CANBUS, BYD_OP_LONG_PLATFORMS, BYD_ATTO_STYLE_PLATFORMS, BYD_CAM_BUS_ACC_PLATFORMS,
+  DBC, CAR, CANBUS, BYD_OP_LONG_PLATFORMS,
   CarControllerParams,
 )
 
@@ -51,7 +51,7 @@ class CarController(CarControllerBase):
     self.prev_res_press = False
     self.prev_cruise_enabled = self.sng_ready_enter = False
     self.lka_latched = False
-    self.button_send_bus = CANBUS.cam_bus if CP.carFingerprint in BYD_ATTO_STYLE_PLATFORMS else CANBUS.main_bus
+    self.button_send_bus = CANBUS.cam_bus if CP.carFingerprint in BYD_OP_LONG_PLATFORMS else CANBUS.main_bus
     self.resume_sequence_frames = []
     self.resume_sequence_next_frame = 0
     self.sng_saw_wait = False
@@ -246,7 +246,7 @@ class CarController(CarControllerBase):
           brake_hold = CS.out.standstill and actuators.accel < 0
           can_sends.append(create_accel_command(self.packer, actuators.accel, long_active, self.accel_mult, brake_hold))
 
-    if self.CP.carFingerprint in BYD_CAM_BUS_ACC_PLATFORMS:
+    if self.CP.carFingerprint in CAR:
       if self.CP.carFingerprint == CAR.BYD_ATTO_3:
         spoof_active = True
         send_spoof = (self.frame % 2) == 0
