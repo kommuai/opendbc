@@ -49,15 +49,10 @@ non_tested_cars = [
 
   # Kommu BYD / DNGA / Proton / Chery — no golden route yet (no rlog on upload)
   BYD.BYD_SONG_PLUS_DMI_21,
-  BYD.BYD_SEAL,
-  BYD.BYD_SEALION8_DMI,
   BYD.BYD_SHARK,
   DNGA.PERODUA_ATIVA,
-  DNGA.TOYOTA_VIOS,
   GEELY.GEELY_GALAXY_E5,
-  CHERY.CHERY_JAECOO_J7_PHEV,
   CHERY.CHERY_JAECOO_J7_PETROL,
-  CHERY.CHERY_TIGGO_8_PRO_2025,
   CHERY.CHERY_ICAUR_03,
   PERODUA_QVE.PERODUA_QVE,
 ]
@@ -378,9 +373,12 @@ routes = [
   CarTestRoute(f"{_GOLDEN}/2026-07-19--07-40-57", BYD.BYD_SEAL6),
   CarTestRoute("cd94c0bb0c322d13/2026-11-23--00-52-25", BYD.BYD_M6, segment=39),
   CarTestRoute("e562cd5e6e94bd77/2026-11-23--03-13-38", BYD.BYD_SEALION7, segment=11),
+  CarTestRoute("83cf07d8da9fe263/2026-11-23--03-50-12", BYD.BYD_SEAL, segment=18),
+  CarTestRoute("3d73d2b381901eb6/2026-11-10--02-17-07", BYD.BYD_SEALION8_DMI, segment=9),
 
   CarTestRoute(f"{_GOLDEN}/2026-05-22--10-14-39", DNGA.PERODUA_MYVI),
   CarTestRoute(f"{_GOLDEN}/2026-11-23--09-03-25", DNGA.PERODUA_ALZA),
+  CarTestRoute("c4813adac6a12d24/2027-01-01--05-09-35", DNGA.TOYOTA_VIOS, segment=28),
   CarTestRoute("375fefb39d36c6c1/2026-11-23--08-17-28", PROTON.PROTON_X50, segment=47),
   CarTestRoute("2e68344ebb644046/2026-11-20--03-45-11", PROTON.PROTON_S70, segment=22),
   CarTestRoute("e2eed9037197a64e/2026-12-30--00-30-14", PROTON.PROTON_X70, segment=107),
@@ -390,6 +388,8 @@ routes = [
   # Add a second CarTestRoute on the same platform when a fleet rlog has selfdrive active + sendcan.
   CarTestRoute("ba4119b3458fd534/2026-11-20--03-37-26", CHERY.CHERY_TIGGO_8_PRO_2022_2024, segment=3),
   CarTestRoute("23d48fcf1fd7fcbb/2026-12-14--22-33-35", CHERY.CHERY_JETOUR_T1_IDM_PHEV, segment=3),
+  CarTestRoute("23d48fcf1fd7fcbb/2026-11-29--16-00-22", CHERY.CHERY_JAECOO_J7_PHEV, segment=2),
+  CarTestRoute("23d48fcf1fd7fcbb/2026-11-29--16-04-50", CHERY.CHERY_TIGGO_8_PRO_2025, segment=0),
 
   CarTestRoute("bc095dc92e101734/000000db--ee9fe46e57", RIVIAN.RIVIAN_R1),
   CarTestRoute("c70d59e4150956fc/0000006e--48bfbfda01", RIVIAN.RIVIAN_R1), # GEN2
