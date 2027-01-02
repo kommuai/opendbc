@@ -36,17 +36,14 @@ class RecordingParams:
 class TestBydDistancePersonality(unittest.TestCase):
   def test_all_byd_dbc_distance_values_share_the_same_bar_encoding(self):
     expected = {1: "1BAR", 2: "2BAR", 3: "3BAR", 4: "4BAR"}
-    dbcs = {DBC[car][Bus.pt] for car in CAR} | {"byd_atto3"}
+    dbcs = {DBC[car][Bus.pt] for car in CAR}
 
     for dbc in sorted(dbcs):
       with self.subTest(dbc=dbc):
         message = CANDefine(dbc).dv["ACC_HUD_ADAS"]
         distance_name = next(name for name in ("SET_DISTANCE", "SetDistance") if name in message)
         self.assertEqual(expected, message[distance_name])
-        notify_name = next((name for name in ("NOTIFY", "Notify") if name in message), None)
-        if notify_name is None:
-          self.assertEqual("byd_atto3", dbc)
-          continue
+        notify_name = next(name for name in ("NOTIFY", "Notify") if name in message)
         disengage = [value for value, label in message[notify_name].items() if label == "DISENGAGE"]
         expected_disengage = 8 if dbc == "byd_han_dmev_2020" else 2
         self.assertEqual([expected_disengage], disengage)

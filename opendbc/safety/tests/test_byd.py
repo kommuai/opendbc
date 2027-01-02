@@ -14,6 +14,19 @@ import opendbc.safety.tests.common as common
 from opendbc.safety.tests.common import away_round
 
 STEERING_MODULE_ADAS = 0x1E2
+
+# Stock ACC_HUD (0x32D) bus-2 frame bytes; used by BYD safety acc_state decode.
+_ACC_HUD_ACC_STATE_FRAMES = {
+  0: bytes.fromhex("00000000000000ff"),
+  1: bytes.fromhex("00000800000001f6"),
+  2: bytes.fromhex("00001000000002ed"),
+  3: bytes.fromhex("00001800000003e4"),
+  4: bytes.fromhex("00002000000004db"),
+  5: bytes.fromhex("00002800000005d2"),
+  6: bytes.fromhex("00003000000006c9"),
+  7: bytes.fromhex("00003800000007c0"),
+}
+
 LKAS_HUD_ADAS = 0x316
 PCM_BUTTONS = 0x3B0
 
@@ -24,7 +37,7 @@ def safety_max_can(max_angle_float, can_offset=0):
 
 
 class TestBydSafety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
-  DBC = "byd_atto3"
+  DBC = "byd_general_pt"
   SAFETY_MODEL = CarParams.SafetyModel.byd
 
   RELAY_MALFUNCTION_ADDRS = {0: (STEERING_MODULE_ADAS, LKAS_HUD_ADAS)}
@@ -47,8 +60,24 @@ class TestBydSafety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
     super().setUp()
     self.VM = VehicleModel(get_safety_CP())
 
+  @staticmethod
+  def _cam_steer_cmd_values(angle: float, enabled: bool) -> dict:
+    steer_req = enabled
+    return {
+      "STEER_REQ": 1 if steer_req else 0,
+      "EPS_OK": 0 if steer_req else 1,
+      "STEER_ANGLE": angle,
+      "SET_ME_X01": 1 if steer_req else 0,
+      "SET_ME_XE": 0xB if steer_req else 0,
+      "SET_ME_FF": 0xFF,
+      "SET_ME_F": 0xF,
+      "SET_ME_1_1": 1,
+      "SET_ME_1_2": 1,
+      "UNKNOWN": 2773 if steer_req else 0,
+    }
+
   def _angle_cmd_msg(self, angle: float, enabled: bool, increment_timer: bool = True):
-    values = {"STEER_ANGLE": angle, "STEER_REQ": 1 if enabled else 0, "STEER_REQ_ACTIVE_LOW": 0 if enabled else 1}
+    values = self._cam_steer_cmd_values(angle, enabled)
     if increment_timer:
       self.safety.set_timer(self.__class__.cnt_angle_cmd * int(1e6 / self.LATERAL_FREQUENCY))
       self.__class__.cnt_angle_cmd += 1
@@ -61,13 +90,13 @@ class TestBydSafety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
     return self.packer.make_can_msg_safety("STEER_MODULE_2", self.MAIN_BUS, values)
 
   def _pcm_status_msg(self, enable):
-    # ACC_STATE: 0=OFF, 3=ACC_ACTIVE
-    values = {"ACC_STATE": 3 if enable else 0}
-    return self.packer.make_can_msg_safety("ACC_HUD_ADAS", self.CAM_BUS, values)
+    frame = _ACC_HUD_ACC_STATE_FRAMES[3 if enable else 0]
+    return common.make_msg(self.CAM_BUS, 813, 8, frame)
 
   def _speed_msg(self, speed):
-    values = {"WHEELSPEED_CLEAN": speed * 3.6}
-    return self.packer.make_can_msg_safety("WHEELSPEED_CLEAN", self.MAIN_BUS, values)
+    kph_x10 = int(round(max(speed, 0) * 3.6 * 10))
+    dat = bytes([kph_x10 & 0xFF, (kph_x10 >> 8) & 0xFF]) + b"\x00" * 6
+    return common.make_msg(self.MAIN_BUS, 496, 8, dat)
 
   def _user_brake_msg(self, brake):
     values = {"BRAKE_PRESSED": 1 if brake else 0}
@@ -80,7 +109,7 @@ class TestBydSafety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
   def test_cruise_states(self):
     for state in range(8):
       self._rx(self._pcm_status_msg(False))
-      self._rx(self.packer.make_can_msg_safety("ACC_HUD_ADAS", self.CAM_BUS, {"ACC_STATE": state}))
+      self._rx(common.make_msg(self.CAM_BUS, 813, 8, _ACC_HUD_ACC_STATE_FRAMES[state]))
       self.assertEqual(state in (3, 5), self.safety.get_controls_allowed())
 
   def test_cruise_buttons(self):
