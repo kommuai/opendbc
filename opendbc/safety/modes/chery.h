@@ -61,9 +61,27 @@ static bool chery_t1_steering_ok(int ang) {
 #define CHERY_WHEELSPEED_1   0x316U  // 790 — WHEEL_BL / WHEEL_BR
 #define CHERY_ICAUR_WHEELSPEED_A 0x222U  // 546 — iCaur FL/FR on PT bus 0
 #define CHERY_GAS              0xFAU    // GAS_PEDAL_PRESSURE (Omoda / Tiggo PT)
+#define CHERY_BRAKE_PEDAL      666U    // Jaecoo J7 BRAKE_PRESSURE on PT
 #define CHERY_OMODA_BRAKE      0x2E9U   // Omoda/Tiggo brake pressure
+#define CHERY_J7_GAS_THRESHOLD 1U      // GAS_PEDAL_PRESSURE scale 0.01; match carstate > 0.01
 #define CHERY_OMODA_BRAKE_RAW_MIN 5U
 #define CHERY_OMODA_BRAKE_RAW_MAX 0x35U
+
+static int chery_extract_signal_motorola(const uint8_t *dat, int len, int msb, int lsb, int size) {
+  int ret = 0;
+  int i = msb / 8;
+  int bits = size;
+  while ((i >= 0) && (i < len) && (bits > 0)) {
+    const int byte_lsb = ((lsb / 8) == i) ? (lsb % 8) : 0;
+    const int byte_msb = ((msb / 8) == i) ? (msb % 8) : 7;
+    const int n = byte_msb - byte_lsb + 1;
+    const int d = (int)((dat[i] >> byte_lsb) & ((1U << n) - 1U));
+    ret |= d << (bits - n);
+    bits -= n;
+    i++;
+  }
+  return ret;
+}
 
 static void chery_rx_hook(const CANPacket_t *msg) {
   if (safety_setup.chery_jetour_safety && (msg->bus == 0U)) {
@@ -166,6 +184,18 @@ static void chery_rx_hook(const CANPacket_t *msg) {
     safety.brake_pressed = (brake_raw > CHERY_OMODA_BRAKE_RAW_MIN) && (brake_raw <= CHERY_OMODA_BRAKE_RAW_MAX);
   }
 
+  if ((msg->bus == 0U) && !safety_setup.chery_omoda_safety && !safety_setup.chery_tiggo22_safety &&
+      !safety_setup.chery_jetour_safety && !safety_setup.chery_icaur_safety) {
+    if ((msg->addr == CHERY_GAS) && (GET_LEN(msg) >= 7U)) {
+      safety.gas_pressed = ((msg->data[6] & 0x3FU) > CHERY_J7_GAS_THRESHOLD);
+    }
+    if ((msg->addr == CHERY_BRAKE_PEDAL) && (GET_LEN(msg) >= 4U)) {
+      const int brake_raw = chery_extract_signal_motorola(msg->data, GET_LEN(msg), 18, 26, 9);
+      // Match carstate BRAKE_PRESSURE (0.002, -0.2) > 0.01 — raw 105 is ~0.01 and counts as not pressed.
+      safety.brake_pressed = brake_raw > 105;
+    }
+  }
+
   // PT EPS (0x1D3): mirror DBC STEERING_ANGLE (0.1, -780.1) for angle carstate tests.
   if (!safety_setup.chery_jetour_safety && (msg->addr == CHERY_EPS) && (msg->bus == 0U) && (GET_LEN(msg) >= 3U)) {
     const uint16_t angle_raw = (uint16_t)((GET_BYTES_BE(msg, 0, 2) >> 2) & 0x3FFFU);
@@ -185,6 +215,10 @@ static safety_config chery_init(uint16_t param) {
   static const RxCheck chery_rx_checks_j7[] = {
     CHERY_RX_LINE(CHERY_HUD, 2U, 8U, 20U),
     CHERY_RX_LINE(CHERY_WHEELSPEED_2, 0U, 8U, 50U),
+    CHERY_RX_LINE(CHERY_WHEELSPEED_1, 0U, 8U, 50U),
+    CHERY_RX_LINE(CHERY_EPS, 0U, 8U, 100U),
+    CHERY_RX_LINE(CHERY_GAS, 0U, 8U, 50U),
+    CHERY_RX_LINE(CHERY_BRAKE_PEDAL, 0U, 8U, 50U),
   };
   static const RxCheck chery_rx_checks_jetour[] = {
     CHERY_RX_LINE(CHERY_HUD, 2U, 8U, 20U),

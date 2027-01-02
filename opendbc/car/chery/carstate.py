@@ -371,7 +371,7 @@ class CarState(CarStateBase):
     else:
       msgs = PT_PARSER_MSGS
     parser = CANParser(DBC[CP.carFingerprint]["pt"], msgs, CANBUS.main_bus)
-    if CP.carFingerprint == CAR.CHERY_JETOUR_T1_IDM_PHEV:
+    if CP.carFingerprint in (CAR.CHERY_JETOUR_T1_IDM_PHEV, CAR.CHERY_JAECOO_J7_PHEV):
       parser.message_states[0x360].ignore_alive = True
     return parser
 
