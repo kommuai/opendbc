@@ -59,7 +59,6 @@ non_tested_cars = [
   CHERY.CHERY_JAECOO_J7_PETROL,
   CHERY.CHERY_TIGGO_8_PRO_2025,
   CHERY.CHERY_ICAUR_03,
-  CHERY.CHERY_JETOUR_T1_IDM_PHEV,
   PERODUA_QVE.PERODUA_QVE,
 ]
 
@@ -390,6 +389,7 @@ routes = [
   # Tiggo 8 22-24: seg 3 = disengaged CAN/CarState regression (manual driving, no OP TX in log).
   # Add a second CarTestRoute on the same platform when a fleet rlog has selfdrive active + sendcan.
   CarTestRoute("ba4119b3458fd534/2026-11-20--03-37-26", CHERY.CHERY_TIGGO_8_PRO_2022_2024, segment=3),
+  CarTestRoute("23d48fcf1fd7fcbb/2026-12-14--22-33-35", CHERY.CHERY_JETOUR_T1_IDM_PHEV, segment=3),
 
   CarTestRoute("bc095dc92e101734/000000db--ee9fe46e57", RIVIAN.RIVIAN_R1),
   CarTestRoute("c70d59e4150956fc/0000006e--48bfbfda01", RIVIAN.RIVIAN_R1), # GEN2
