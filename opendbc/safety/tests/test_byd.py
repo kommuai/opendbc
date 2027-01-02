@@ -10,6 +10,7 @@ from opendbc.car.byd.values import CarControllerParams
 from opendbc.car.lateral import get_max_angle_delta_vm, get_max_angle_vm
 from opendbc.car.structs import CarParams
 from opendbc.car.vehicle_model import VehicleModel
+from opendbc.safety.tests.libsafety import libsafety_py
 import opendbc.safety.tests.common as common
 from opendbc.safety.tests.common import away_round
 
@@ -134,7 +135,7 @@ class TestBydSafety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
     self.safety.set_safety_hooks(self.SAFETY_MODEL, int(BydSafetyParam.CAM_LKA_OP_LONG))
     self.safety.init_tests()
     speed = 6.65  # CarState speed includes the 0.66 wheelSpeedFactor.
-    safety_speed = speed / 0.66  # Panda decodes the unscaled 0x1F0 wheel speed.
+    safety_speed = speed / 0.66  # Raw 0x1F0 wheel speed; Panda applies the same factor.
     wheel_packer = common.CANPackerSafety("byd_general_pt")
     speed_kph = safety_speed * 3.6
     for _ in range(10):
@@ -233,6 +234,52 @@ class TestBydSafety(common.CarSafetyTest, common.AngleSteeringSafetyTest):
 
         # Recover
         self.assertTrue(self._tx(self._angle_cmd_msg(0, True)))
+
+
+class TestBydStockAccSafety(common.SafetyTestBase):
+  """Seal, Sealion 7, Shark and Atto 3 Ultra: stock ACC with camera LKA steering."""
+  FACTOR = 0.6336
+
+  def setUp(self):
+    self.packer = common.CANPackerSafety("byd_general_pt")
+    self.safety = libsafety_py.libsafety
+    self.safety.set_safety_hooks(CarParams.SafetyModel.byd, 2)
+    self.safety.init_tests()
+
+  def _speed(self, speed):
+    kph = speed / self.FACTOR * 3.6
+    for _ in range(10):
+      self._rx(self.packer.make_can_msg_safety("WHEEL_SPEED", 0, {f"WHEELSPEED_{w}": kph for w in ("FL", "FR", "BL", "BR")}))
+
+  def _cruise(self, state):
+    self._rx(common.make_msg(2, 813, 8, bytes([0, 0, 0, 0, 0, state << 4, 0, 0])))
+
+  def _buttons(self, bus=0, **pressed):
+    return self._tx(self.packer.make_can_msg_safety("PCM_BUTTONS", bus, {"SET_ME_1_1": 1, "SET_ME_1_2": 1, **pressed}))
+
+  def test_safety_speed_is_calibrated(self):
+    for speed in (5., 16.7, 30.):
+      self._speed(speed)
+      self.assertAlmostEqual(self.safety.get_vehicle_speed_max(), speed, delta=0.05)
+
+  def test_resume_only_while_acc_holds_stopped(self):
+    resume = {"SET_BTN": 1, "RES_BTN": 1}
+    for state, speed, brake in itertools.product(range(8), (0., 5.), (0, 1)):
+      with self.subTest(state=state, speed=speed, brake=brake):
+        self._speed(speed)
+        self._rx(self.packer.make_can_msg_safety("DRIVE_STATE", 0, {"BRAKE_PRESSED": brake}))
+        self._cruise(state)
+        self.assertEqual(state in (3, 5, 6, 7) and speed == 0. and not brake, self._buttons(**resume))
+
+  def test_other_buttons_stay_blocked(self):
+    self._speed(0.)
+    self._cruise(7)
+    self.assertTrue(self._buttons(SET_BTN=1, RES_BTN=1))
+    self.assertFalse(self._buttons(bus=2, SET_BTN=1, RES_BTN=1))
+    self.assertFalse(self._buttons(SET_BTN=1))
+    self.assertFalse(self._buttons(RES_BTN=1))
+    for extra in ("LKAS_ON_BTN", "DEC_DISTANCE_BTN", "INC_DISTANCE_BTN", "ACC_ON_BTN"):
+      self.assertFalse(self._buttons(SET_BTN=1, RES_BTN=1, **{extra: 1}))
 
 
 class TestBydCamLkaPedalGasSafety(common.SafetyTestBase):

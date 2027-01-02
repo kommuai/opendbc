@@ -409,7 +409,7 @@ class TestCarModelBase(unittest.TestCase):
         vehicle_speed_seen = True
       if vehicle_speed_seen and (self.safety.get_vehicle_speed_min() != prev_panda_vehicle_speed_min or
                                  self.safety.get_vehicle_speed_max() != prev_panda_vehicle_speed_max):
-        v_ego_raw = CS.vEgoRaw / self.CP.wheelSpeedFactor
+        v_ego_raw = CS.vEgoRaw / self._safety_speed_factor()
         self.assertFalse(v_ego_raw > self.safety.get_vehicle_speed_max() + 1e-3 or
                          v_ego_raw < self.safety.get_vehicle_speed_min() - 1e-3)
 
@@ -418,6 +418,12 @@ class TestCarModelBase(unittest.TestCase):
           self.assertEqual(CS.cruiseState.enabled, self.safety.get_cruise_engaged_prev())
       if self.CP.brand == "honda" and self.safety.get_acc_main_on() != prev_panda_acc_main_on:
         self.assertEqual(CS.cruiseState.available, self.safety.get_acc_main_on())
+
+  def _safety_speed_factor(self):
+    # BYD camera LKA safety modes already apply wheelSpeedFactor.
+    if self.CP.brand == "byd" and self.CP.safetyConfigs[0].safetyParam in (1, 2, 3):
+      return 1.0
+    return self.CP.wheelSpeedFactor
 
   def test_panda_safety_carstate(self):
     if self.CP.dashcamOnly:
@@ -471,7 +477,7 @@ class TestCarModelBase(unittest.TestCase):
       if self.safety.get_vehicle_speed_min() > 0 or self.safety.get_vehicle_speed_max() > 0:
         vehicle_speed_seen = True
       if vehicle_speed_seen:
-        v_ego_raw = CS.vEgoRaw / self.CP.wheelSpeedFactor
+        v_ego_raw = CS.vEgoRaw / self._safety_speed_factor()
         checks["vEgoRaw"] += (v_ego_raw > self.safety.get_vehicle_speed_max() + 1e-3 or
                               v_ego_raw < self.safety.get_vehicle_speed_min() - 1e-3)
 

@@ -6,7 +6,12 @@ from opendbc.can import CANDefine, CANParser
 from opendbc.car import Bus, create_button_events
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.interfaces import CarStateBase
-from openpilot.common.params import Params
+try:
+  from openpilot.common.params import Params
+except (ImportError, OSError):
+  class Params:
+    def put(self, key: str, dat: int, block: bool = False) -> None:
+      del key, dat, block
 from opendbc.car.byd.values import (
   BydParamsWriter,
   DBC, CANBUS, BydFlags, HUD_MULTIPLIER, LKASConfig,

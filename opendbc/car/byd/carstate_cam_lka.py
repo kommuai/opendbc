@@ -5,7 +5,12 @@ from opendbc.car import Bus
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.byd.bydcan import LkasHudPassthrough, pack_lkas_hud_status_passthrough
 from opendbc.car.interfaces import CarStateBase
-from openpilot.common.params import Params
+try:
+  from openpilot.common.params import Params
+except (ImportError, OSError):
+  class Params:
+    def put(self, key: str, dat: int, block: bool = False) -> None:
+      del key, dat, block
 from opendbc.car.byd.values import (
   BydParamsWriter,
   BYD_PERSONALITY_DISTANCE_VALUES, step_byd_distance_personality, update_byd_distance_personality,

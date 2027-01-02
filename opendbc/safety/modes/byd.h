@@ -103,8 +103,8 @@ static void byd_update_wheel_speed_packed(const CANPacket_t *msg) {
   const uint16_t br_raw = (uint16_t)((bits >> 40) & 0xFFFU);
   const float speed = ((float)fl_raw + (float)fr_raw + (float)bl_raw + (float)br_raw) * 0.1f * (1.0f / 3.6f) * 0.25f;
   safety.vehicle_moving = speed >= BYD_VEHICLE_MOVING_THRSLD;
-  // CarState vEgoRaw applies wheelSpeedFactor; test_models compares CS.vEgoRaw / factor to safety speed.
-  UPDATE_VEHICLE_SPEED(speed);
+  // Use the calibrated speed: the raw value reads high and would tighten the steering envelope.
+  UPDATE_VEHICLE_SPEED(speed * safety.byd_packed_wheel_speed_factor);
 }
 
 static void byd_rx_hook(const CANPacket_t *msg) {
@@ -199,8 +199,14 @@ static bool byd_tx_pcm_buttons_violation(const CANPacket_t *msg) {
   const bool acc_on_pressed = ((msg->data[2] >> 3U) & 1U) != 0U;
   const bool cancel_only = acc_on_pressed && !set_pressed && !res_pressed && !lkas_pressed &&
                            !dec_distance_pressed && !inc_distance_pressed;
-  return set_pressed || res_pressed || lkas_pressed || dec_distance_pressed || inc_distance_pressed ||
+  // Stock ACC stop-and-go: allow only the SET+RES resume press while ACC holds the car stopped.
+  const bool resume_only = set_pressed && res_pressed && !lkas_pressed && !dec_distance_pressed &&
+                           !inc_distance_pressed && !acc_on_pressed;
+  const bool resume_allowed = safety.byd_stock_long && safety.byd_cruise_engaged && !safety.vehicle_moving &&
+                              !safety.brake_pressed && (msg->bus == 0U) && resume_only;
+  const bool violation = set_pressed || res_pressed || lkas_pressed || dec_distance_pressed || inc_distance_pressed ||
          (acc_on_pressed && !safety.byd_cruise_engaged && !(safety.byd_stock_long && cancel_only));
+  return violation && !resume_allowed;
 }
 
 static bool byd_tx_hook(const CANPacket_t *msg) {
@@ -356,6 +362,16 @@ static safety_config byd_init(uint16_t param) {
   };
 
   safety_config cfg = BUILD_SAFETY_CFG(byd_rx_checks, BYD_TX_MSGS_NO_TORQUE_SPOOF);
+
+  // Must match wheelSpeedFactor in the BYD camera LKA profiles.
+  safety.byd_packed_wheel_speed_factor = 1.0f;
+  if (param == BYD_SAFETY_PARAM_STOCK_ACC) {
+    safety.byd_packed_wheel_speed_factor = 0.6336f;
+  } else if ((param == BYD_SAFETY_PARAM_ATTO_3) || (param == BYD_SAFETY_PARAM_CAM_LKA_OP_LONG)) {
+    safety.byd_packed_wheel_speed_factor = 0.66f;
+  } else {
+    /* no calibration */
+  }
 
   if (param == BYD_SAFETY_PARAM_ATTO_3) {
     safety.byd_steering_torque_spoof = true;

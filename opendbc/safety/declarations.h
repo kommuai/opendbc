@@ -361,10 +361,10 @@ typedef struct {
   bool byd_mpc_lka_engage;
   bool byd_relax_controls;
   bool byd_stock_long;
-  float byd_packed_wheel_speed_factor;
   bool byd_sealion8_dmi;
   bool byd_pedal_gas;
   bool byd_cruise_engaged;
+  float byd_packed_wheel_speed_factor;
 
   bool chery_vehicle_stopped;
   bool chery_tiggo22_acc_latched;

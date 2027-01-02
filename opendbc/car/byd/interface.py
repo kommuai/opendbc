@@ -130,7 +130,8 @@ class CarInterface(CarInterfaceBase):
       if isinstance(can_packets[0], int):
         _ts, frames = can_packets
       else:
-        frames = can_packets
+        # card.py passes a list of (timestamp, frames) batches
+        frames = [msg for _ts, batch in can_packets for msg in batch]
       for msg in frames:
         if hasattr(msg, "address"):
           addr, dat, src = msg.address, msg.dat, msg.src

@@ -179,12 +179,11 @@ class CarController(CarControllerBase):
       meas_deg - MAX_STEER_ANGLE_OFFSET_DEG,
       meas_deg + MAX_STEER_ANGLE_OFFSET_DEG,
     ))
-    # Panda RX speed is before wheelSpeedFactor; CarState vEgoRaw includes the factor.
-    safety_speed = CS.out.vEgoRaw / self.CP.wheelSpeedFactor
+    # Panda applies the same wheelSpeedFactor as CarState vEgoRaw.
     apply_angle = apply_steer_angle_limits_vm(
       requested_angle,
       self.last_apply_angle,
-      safety_speed,
+      CS.out.vEgoRaw,
       meas_deg,
       lat_active,
       CarControllerParams,
